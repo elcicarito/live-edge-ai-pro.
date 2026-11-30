@@ -61,7 +61,38 @@ async function readTimeline(dataDir, startedAt = 0) {
     const lines = readline.createInterface({ input, crlfDelay: Infinity });
     for await (const line of lines) {
       if (!line.trim()) continue;
-      try { rows.push(JSON.parse(line)); } catch { /* skip malformed archive line */ }
+      try {
+        const source = JSON.parse(line);
+        const snapshot = source?.snapshot;
+        if (!source?.match_id || !snapshot || typeof snapshot !== "object") continue;
+        // Keep only fields consumed by this trainer. Full Flashscore timeline
+        // records contain large unused payloads and previously exhausted the
+        // GitHub runner's ~4 GB Node heap while building the training set.
+        const stats = (Array.isArray(snapshot.stats) ? snapshot.stats : [])
+          .filter(item => Object.values(STAT_PATTERNS).some(pattern =>
+            pattern.test(String(item?.label || item?.name || ""))
+          ))
+          .map(item => ({
+            label: item?.label,
+            name: item?.name,
+            period: item?.period,
+            home_numeric: item?.home_numeric,
+            away_numeric: item?.away_numeric,
+            home: item?.home,
+            away: item?.away
+          }));
+        rows.push({
+          match_id: source.match_id,
+          snapshot: {
+            collected_at: snapshot.collected_at,
+            live_minute: snapshot.live_minute,
+            stage: snapshot.stage,
+            home_score: snapshot.home_score,
+            away_score: snapshot.away_score,
+            stats
+          }
+        });
+      } catch { /* skip malformed archive line */ }
     }
   }
   return rows;
