@@ -29,7 +29,7 @@ function buildTopLedger(dataDir=DATA,nowDate=new Date()){
  const live=new Map(feed.records.filter(r=>r?.match?.source==="Flashscore"&&r.match.status==="live").map(r=>[String(r.match.id),r]));
  const latest=new Map();
  for(const row of prediction.predictions){
-  if(!["MODEL_25","MODEL_FT","FT_EARLY_45_55"].includes(row.target)||row.status!=="OPEN"||!["SHADOW_VALIDATED","EXPERIMENTAL"].includes(row.modelStatus)||!Number.isFinite(Number(row.modelProbability))||!Number.isFinite(Number(row.modelMinimumOdds))||Number(row.modelMinimumOdds)<=1||!Number.isFinite(Number(row.modelCalibrationError)))continue;
+  if(!["MODEL_25","MODEL_FT","FT_EARLY_45_55"].includes(row.target)||row.status!=="OPEN"||row.modelStatus!=="SHADOW_VALIDATED"||!Number.isFinite(Number(row.modelProbability))||!Number.isFinite(Number(row.modelMinimumOdds))||Number(row.modelMinimumOdds)<=1||!Number.isFinite(Number(row.modelCalibrationError)))continue;
   const group=String(row.matchId)+"|"+row.target,prior=latest.get(group);if(!prior||stamp(row.createdAt)>stamp(prior.createdAt))latest.set(group,row);
  }
  const feedFresh=Number.isFinite(feedAt)&&now-feedAt<=8*60000;
@@ -43,7 +43,7 @@ function buildTopLedger(dataDir=DATA,nowDate=new Date()){
   const m=rec.match,min=Number.parseInt(m.live_minute,10),after=Number(row.actionableAfterMinute),deadline=Number(row.deadlineMinute),created=stamp(row.createdAt);
   const probability=Number(row.modelProbability),calibrationError=Number(row.modelCalibrationError),calibrationWeight=Number(row.modelCalibrationMatchesWeight),minimumOdds=Number(row.modelMinimumOdds);
   if(!Number.isFinite(min)||min<1||min>110||!Number.isFinite(after)||!Number.isFinite(deadline)||deadline<=after||min>deadline||!Number.isFinite(created)||created>now||now-created>8*60000)continue;
-  if(!Number.isFinite(probability)||probability<=0||probability>=1||!Number.isFinite(calibrationError)||calibrationError>(row.modelStatus==="EXPERIMENTAL"?0.5:0.08)||!Number.isFinite(calibrationWeight)||calibrationWeight<8||!Number.isFinite(minimumOdds)||minimumOdds<=1)continue;
+  if(!Number.isFinite(probability)||probability<=0||probability>=1||!Number.isFinite(calibrationError)||calibrationError>0.08||!Number.isFinite(calibrationWeight)||calibrationWeight<8||!Number.isFinite(minimumOdds)||minimumOdds<=1)continue;
   const fx=features(m,feed.recent_history||[],rec.collected_at||feed.collected_at,now);if(!fx.ready)continue;
   const predictionId=String(row.id||row.matchId+"|"+row.target),key=topEntryKey(row.matchId,row.target)+"|"+predictionId;if(byKey.has(key)||hasCaptured(entries,row.matchId,row.target))continue;
   const conservative=Math.max(.01,Number(row.modelProbability)-Number(row.modelCalibrationError));
@@ -66,7 +66,7 @@ function buildTopLedger(dataDir=DATA,nowDate=new Date()){
   updated_at:output.updated_at,feed_collected_at:output.feed_collected_at,
   total_entries:entries.length,summary,
   priorUseCounts,
-  entries:entries.filter(x=>x.status==="OPEN").map(x=>({...x,priorUses:Math.max(0,(priorUseCounts[String(x.matchId||"")+"|"+String(x.target||"")]||1)-1)})).sort((a,b)=>stamp(b.capturedAt)-stamp(a.capturedAt))
+  entries:entries.filter(x=>x.status==="OPEN"&&x.modelStatus!=="EXPERIMENTAL").map(x=>({...x,priorUses:Math.max(0,(priorUseCounts[String(x.matchId||"")+"|"+String(x.target||"")]||1)-1)})).sort((a,b)=>stamp(b.capturedAt)-stamp(a.capturedAt))
  };
  const viewFile=path.join(dataDir,"ai-edge-top-opportunity-live.json"),viewTmp=viewFile+".tmp";
  fs.writeFileSync(viewTmp,JSON.stringify(liveView)+"\n");fs.renameSync(viewTmp,viewFile);
