@@ -377,7 +377,7 @@
     // Zobraziť už zachytené otvorené TOP tipy; register nesmie skryť aktívnu príležitosť.
     for(const entry of topLedger?.entries||[]){
       if(entry.status!=="OPEN"||!topModuleForRecord(entry))continue;
-      const current=(isTopMarketTarget(entry)?liveAny:live).get(String(entry.matchId||""));if(!current)continue;
+      const current=liveAny.get(String(entry.matchId||""));if(!current)continue;
       const score=String(entry.capturedScore||"0:0").split(":").map(Number);
       const row={...entry,fromTopLedger:true,id:entry.predictionId,createdAt:entry.capturedAt,startMinute:entry.capturedMinute,startHome:score[0],startAway:score[1],modelCalibrationError:entry.modelCalibrationError??entry.calibrationError,modelCalibrationMatchesWeight:entry.modelCalibrationMatchesWeight??entry.calibrationMatchesWeight,modelMinimumOdds:entry.modelMinimumOdds??entry.minimumOdds,modelProbability:entry.modelProbability,conservativeProbability:entry.conservativeProbability,modelStatus:entry.modelStatus||"SHADOW_VALIDATED",experimentalModel:entry.experimentalModel===true};
       addCandidate(row,current);
