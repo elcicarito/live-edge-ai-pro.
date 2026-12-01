@@ -138,7 +138,7 @@ function buildMarketPredictions(feed,models,entries=[],nowDate=new Date()){
     const x=trainer.featureVector(row,rows[index-1]);
     if(!x)continue;
     const p=sigmoid(item.weights,x,item.probability_calibration);
-    const calibration=calibrationGate(item,p,model,experimental);
+    const calibration=calibrationGate(item,p,model,false);
     if(!calibration.allowed)continue;
     selected=row;vector=x;gate=calibration;probability=p;break;
    }
