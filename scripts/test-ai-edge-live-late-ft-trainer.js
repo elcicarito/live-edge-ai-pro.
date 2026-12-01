@@ -29,7 +29,7 @@ const trendRows=[60,65,70,75].map((minute)=>({
   return {...item,home:value,home_numeric:value};
  })}
 }));
-const ftVector=lateFTFeatureVector(trendRows[2],trendRows,2);
+const ftVector=lateFTFeatureVector(trendRows[3],trendRows,3);
 assert.equal(ftVector.length,37,"late FT v2 adds 21 match-state and recent-pressure features to the 16 core features");
 assert.equal(ftVector[17],1,"draw state is represented explicitly");
 assert.equal(ftVector[25],1,"75-85 minute band is represented explicitly in the 60+ feature encoding");
