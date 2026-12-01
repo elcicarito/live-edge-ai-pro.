@@ -58,7 +58,7 @@ assert.equal(summarizeMarketGroup(entries,"CARDS_OU","CARDS_OVER_2_5").HIT,1);
 assert.equal(summarizeMarketGroup(entries,"CARDS_OU","CARDS_UNDER_3_5").total,0,"line-level summary must exclude other card thresholds");
 assert.equal(summarizeMarketGroup(entries,"CORNERS_UNDER").MISS,1);
 
-// Unvalidated corner U8.5/U9.5 are visible only as explicitly experimental observations.
+// Unvalidated corner U8.5/U9.5 must never enter the TOP opportunity feed.
 const experimentalLines={};
 for(const key of ["UNDER_8_5","UNDER_9_5","UNDER_10_5","UNDER_11_5"]){
  experimentalLines[key]={
@@ -72,15 +72,7 @@ for(const key of ["UNDER_8_5","UNDER_9_5","UNDER_10_5","UNDER_11_5"]){
 const experimentalCorners={...validatedModel("FORWARD_ONLY_LIVE_CORNERS_UNDER_SHADOW","UNDER_8_5",17),models:experimentalLines};
 for(const item of Object.values(experimentalCorners.models))item.status="NOT_VALIDATED";
 const experimentalPredictions=buildMarketPredictions(feed,{corners:experimentalCorners,cards:null},[],now);
-assert.deepEqual(experimentalPredictions.map(x=>x.target).sort(),["CORNERS_UNDER_8_5","CORNERS_UNDER_9_5"]);
-for(const p of experimentalPredictions){
- assert.equal(p.modelStatus,"EXPERIMENTAL");
- assert.equal(p.experimentalModel,true);
- assert.equal(p.modelProbability,.5);
- assert.equal(p.modelCalibrationError,.20);
- assert.equal(p.modelFairOdds,2);
- assert.equal(p.modelMinimumOdds,3.51);
-}
+assert.deepEqual(experimentalPredictions,[],"unvalidated experimental corner models must be excluded from TOP");
 
 assert.equal(MARKET_LINES.length,10);
 console.log("AI Edge validated corners/cards TOP prediction tests passed.");
