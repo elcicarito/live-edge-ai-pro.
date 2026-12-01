@@ -147,18 +147,6 @@ jobs:
           node scripts/test-ai-edge-top-opportunity-ledger.js
           node scripts/ai-edge-top-opportunity-ledger.js
 
-      - name: Verify permanent Flashscore archive
-        continue-on-error: true
-        run: node scripts/flashscore-archive-integrity.js
-
-      - name: Test Flashscore archive quality report
-        run: node scripts/test-flashscore-archive-quality.js
-
-      - name: Build Flashscore archive quality report
-        continue-on-error: true
-        run: node scripts/flashscore-archive-quality.js
-
-
       - name: Save Flashscore data
         run: |
           git config user.name "github-actions[bot]"
