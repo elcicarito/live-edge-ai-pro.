@@ -76,6 +76,15 @@ assert(modelFT,"independently validated full-time model creates its own predicti
 assert.equal(modelFT.modelProbability,0.5);
 assert.equal(modelFT.actionableAfterMinute,80,"full-time model includes the five-minute data lag");
 assert.equal(modelFT.deadlineMinute,120,"full-time target remains open through regulation stoppage time");
+const ft60Rows=[];
+addPredictions(ft60Rows,{...feed,records:[{collected_at:new Date(now).toISOString(),match:{...match,live_minute:60}}]},now,null,lateFtModel);
+const modelFT60=ft60Rows.find(p=>p.target==="MODEL_FT");
+assert(modelFT60,"validated full-time model starts capturing at minute 60");
+assert.equal(modelFT60.startMinute,60,"first eligible FT capture is minute 60");
+assert.equal(modelFT60.actionableAfterMinute,65,"60+ FT capture retains the five-minute lag");
+const ft59Rows=[];
+addPredictions(ft59Rows,{...feed,records:[{collected_at:new Date(now).toISOString(),match:{...match,live_minute:59}}]},now,null,lateFtModel);
+assert.equal(ft59Rows.some(p=>p.target==="MODEL_FT"),false,"late FT model does not capture before minute 60");
 const ftEarlyRows=[];
 addPredictions(ftEarlyRows,{...feed,records:[{collected_at:new Date(now).toISOString(),match:{...match,live_minute:65}}]},now,null,lateFtModel);
 assert(ftEarlyRows.some(p=>p.target==="MODEL_FT"),"validated full-time model also predicts from the 65th minute");
