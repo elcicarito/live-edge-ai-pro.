@@ -117,8 +117,8 @@ function buildMarketPredictions(feed,models,entries=[],nowDate=new Date()){
    const item=model.models?.[line.modelKey];
    const featureCount=line.marketType==="CORNERS"?17:16;
    const validated=modelIsValidated(model,item,featureCount);
-   const experimental=line.marketType==="CORNERS"&&["UNDER_8_5","UNDER_9_5"].includes(line.modelKey)&&!validated&&modelIsExperimentallyUsable(model,item,featureCount);
-   if(!validated&&!experimental)continue;
+   // TOP accepts only independently validated lines. Experimental corner observations stay out of the opportunity feed.
+   if(!validated)continue;
    const trainer=line.marketType==="CORNERS"?cornersTrainer:cardsTrainer;
    const chosen=new Map();
    for(let i=0;i<rows.length;i++){
@@ -137,7 +137,7 @@ function buildMarketPredictions(feed,models,entries=[],nowDate=new Date()){
     if(!lagCovered||minute<sampleMinute+LAG_MINUTES)continue;
     const x=trainer.featureVector(row,rows[index-1]);
     if(!x)continue;
-    const p=validated?sigmoid(item.weights,x,item.probability_calibration):sigmoid(item.experimental_weights,x,item.experimental_probability_calibration);
+    const p=sigmoid(item.weights,x,item.probability_calibration);
     const calibration=calibrationGate(item,p,model,experimental);
     if(!calibration.allowed)continue;
     selected=row;vector=x;gate=calibration;probability=p;break;
@@ -158,8 +158,8 @@ function buildMarketPredictions(feed,models,entries=[],nowDate=new Date()){
     modelProbability:Number(probability.toFixed(6)),conservativeProbability:Number(conservative.toFixed(6)),
     modelFairOdds:Number((1/probability).toFixed(2)),modelCalibrationError:gate.error,
     modelCalibrationMatchesWeight:gate.weight,modelCalibrationBin:gate.bin,
-    modelMinimumOdds:minOdds,minimumOdds:minOdds,stake:1,modelStatus:experimental?"EXPERIMENTAL":"SHADOW_VALIDATED",
-    experimentalModel:experimental,
+    modelMinimumOdds:minOdds,minimumOdds:minOdds,stake:1,modelStatus:"SHADOW_VALIDATED",
+    experimentalModel:false,
     modelUpdatedAt:model.updated_at,modelOddsSafetyMargin:0.05,
     status:"OPEN",resultScore:null,resultTotal:null,settledAt:null,
     statsLagMinutes:LAG_MINUTES,observationMinuteRange:model.observation_minute_range
