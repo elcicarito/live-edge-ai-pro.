@@ -3,7 +3,7 @@ const fs=require("node:fs"),path=require("node:path"),zlib=require("node:zlib");
 const DATA=path.resolve(__dirname,"..","data");
 const lateFTTrainer=require("./ai-edge-live-late-ft-trainer");
 const DISPLAY_DELAY_MINUTES=5;
-const TARGETS=[{id:15,label:"Gól do 15 min",threshold:45},{id:25,label:"Gól do 25 min",threshold:35},{id:"MODEL_15",label:"AI Edge · gól do 15 min (tieňový model)",threshold:0},{id:"MODEL_25",label:"AI Edge · gól do 25 min (tieňový model)",threshold:0},{id:"MODEL_FT",label:"AI Edge · gól do konca zápasu (65–85)",threshold:0},{id:"FT_EARLY_45_55",label:"FT EARLY · gól do konca zápasu (45–55)",threshold:0},{id:"FT",label:"Gól do konca zápasu",threshold:40},{id:"NEXT_TEAM",label:"Ďalší skórujúci tím",threshold:40},{id:"BTTS",label:"BTTS · oba tímy skórujú",threshold:40},{id:"RESULT_1X2",label:"1X2 · konečný výsledok",threshold:0}];
+const TARGETS=[{id:15,label:"Gól do 15 min",threshold:45},{id:25,label:"Gól do 25 min",threshold:35},{id:"MODEL_15",label:"AI Edge · gól do 15 min (tieňový model)",threshold:0},{id:"MODEL_25",label:"AI Edge · gól do 25 min (tieňový model)",threshold:0},{id:"MODEL_FT",label:"AI Edge · gól do konca zápasu (60–85)",threshold:0},{id:"FT_EARLY_45_55",label:"FT EARLY · gól do konca zápasu (45–55)",threshold:0},{id:"FT",label:"Gól do konca zápasu",threshold:40},{id:"NEXT_TEAM",label:"Ďalší skórujúci tím",threshold:40},{id:"BTTS",label:"BTTS · oba tímy skórujú",threshold:40},{id:"RESULT_1X2",label:"1X2 · konečný výsledok",threshold:0}];
 function read(file,fallback){try{const raw=fs.readFileSync(file,"utf8");if(!raw.trim())return fallback;return JSON.parse(raw);}catch(e){if(e.code==="ENOENT")return fallback;throw new Error("JSON invalídny v "+file+": "+e.message);}}
 function write(file,value){const tmp=file+".tmp";fs.writeFileSync(tmp,JSON.stringify(value,null,2)+"\n");fs.renameSync(tmp,file);}
 function readHistory(file,fallback){try{return JSON.parse(fs.readFileSync(file,"utf8"));}catch(e){if(e.code!=="ENOENT")throw new Error("JSON história invalídny v "+file+": "+e.message);}try{return JSON.parse(zlib.gunzipSync(fs.readFileSync(file+".gz")).toString("utf8"));}catch(e){if(e.code==="ENOENT")return fallback;throw new Error("Komprimovaná história invalídna v "+file+".gz: "+e.message);}}
@@ -122,7 +122,7 @@ if(min>=1&&min<=90&&!/(half.?time|\bht\b|after extra time|penalt|abandoned|cance
    if(!items.some(x=>x.id===p.id))items.push(p);
   }
  }
- if(min>=65&&min<=85&&lateFTModelIsValidated(lateFtModel)){
+ if(min>=60&&min<=85&&lateFTModelIsValidated(lateFtModel)){
   const item=lateFtModel.model,vector=lateFTFeatureVectorForMatch(m,hist,r.collected_at||collected),probability=vector?modelProbability(item.weights,vector):null;
   const gate=probability===null?{allowed:false,reason:"features_unavailable"}:modelCalibrationGate(item,probability,lateFtModel);
   if(probability!==null&&gate.allowed){
