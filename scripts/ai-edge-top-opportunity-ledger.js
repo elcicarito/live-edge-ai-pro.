@@ -16,6 +16,22 @@ function summarize(rows,target){
  for(const x of settled){const odds=Number(x.minimumOdds);if(!Number.isFinite(odds)||odds<=1)continue;const change=x.status==="HIT"?odds-1:-1;balance+=change;net+=change;staked++;peak=Math.max(peak,balance);maxDrawdown=Math.max(maxDrawdown,peak-balance);}
  return{target,total:list.length,...counts,decided:counts.HIT+counts.MISS,accuracy:counts.HIT+counts.MISS?counts.HIT/(counts.HIT+counts.MISS):null,stakePerPick:1,totalStaked:staked,netProfit:staked?Number(net.toFixed(4)):null,roi:staked?Number((net/staked*100).toFixed(2)):null,maxDrawdown:staked?Number(maxDrawdown.toFixed(4)):null,oddsBasis:"locked_individual_minimum_hypothetical_not_actual_bookmaker_odds"};
 }
+function summarizeOnePerMatch(rows){
+ const allowed=new Set(["MODEL_25","MODEL_FT","FT_EARLY_45_55","CORNERS_UNDER_8_5","CORNERS_UNDER_9_5","CORNERS_UNDER_10_5","CORNERS_UNDER_11_5","CARDS_UNDER_3_5","CARDS_UNDER_4_5","CARDS_UNDER_5_5","CARDS_OVER_2_5","CARDS_OVER_3_5","CARDS_OVER_4_5"]);
+ const eligible=rows.filter(x=>x&&x.matchId!==undefined&&x.matchId!==null&&String(x.matchId)!==""&&allowed.has(String(x.target))&&x.experimentalModel!==true&&x.modelStatus!=="EXPERIMENTAL"&&["HIT","MISS","OPEN","UNRESOLVED"].includes(x.status)&&Number.isFinite(Number(x.minimumOdds))&&Number(x.minimumOdds)>1&&Number.isFinite(stamp(x.capturedAt)));
+ eligible.sort((a,b)=>stamp(a.capturedAt)-stamp(b.capturedAt)||String(a.target).localeCompare(String(b.target))||String(a.key||"").localeCompare(String(b.key||"")));
+ const used=new Set(),chosen=[];
+ for(const row of eligible){const id=String(row.matchId);if(used.has(id))continue;used.add(id);chosen.push(row);}
+ const counts={HIT:0,MISS:0,OPEN:0,UNRESOLVED:0};for(const row of chosen)counts[row.status]++;
+ let balance=0,peak=0,maxDrawdown=0,net=0,staked=0;
+ for(const row of chosen.filter(x=>x.status==="HIT"||x.status==="MISS")){
+  const odds=Number(row.minimumOdds),change=row.status==="HIT"?odds-1:-1;
+  balance+=change;net+=change;staked++;peak=Math.max(peak,balance);maxDrawdown=Math.max(maxDrawdown,peak-balance);
+ }
+ const decided=counts.HIT+counts.MISS;
+ return{target:"ONE_PER_MATCH_PORTFOLIO",selectionPolicy:"earliest_captured_signal_per_match_across_all_TOP_modules; one unit total per match",total:chosen.length,...counts,decided,accuracy:decided?counts.HIT/decided:null,stakePerPick:1,totalStaked:staked,netProfit:staked?Number(net.toFixed(4)):null,roi:staked?Number((net/staked*100).toFixed(2)):null,maxDrawdown:staked?Number(maxDrawdown.toFixed(4)):null,duplicateSignalsSuppressed:eligible.length-chosen.length,oddsBasis:"locked_individual_minimum_hypothetical_not_actual_bookmaker_odds"};
+}
+
 function buildTopLedger(dataDir=DATA,nowDate=new Date()){
  const feed=read(path.join(dataDir,"flashscore-primary-current.json"),null),prediction=readHistory(path.join(dataDir,"ai-edge-prediction-history.json"));
  if(!feed||feed.source!=="Flashscore"||!Array.isArray(feed.records)||!prediction||prediction.source!=="Flashscore"||!Array.isArray(prediction.predictions))throw Error("Chýbajú platné Flashscore LIVE dáta alebo trvalá predikčná história; TOP história sa nemení.");
@@ -53,7 +69,7 @@ function buildTopLedger(dataDir=DATA,nowDate=new Date()){
  const predictionById=new Map(prediction.predictions.map(x=>[String(x.id||""),x]));
  for(const entry of entries){const p=predictionById.get(entry.predictionId);if(!p)continue;if(!Number.isFinite(Number(entry.calibrationMatchesWeight))&&Number.isFinite(Number(p.modelCalibrationMatchesWeight)))entry.calibrationMatchesWeight=Number(p.modelCalibrationMatchesWeight);if(["HIT","MISS","UNRESOLVED"].includes(p.status)){entry.status=p.status;entry.resultScore=p.resultScore||null;entry.settledAt=p.checkedAt||null;entry.resultMinute=p.resultMinute??null;}}
  marketPredictions.settleMarketEntries(entries,outcomes,nowDate);
- const summary={MODEL_25:summarize(entries,"MODEL_25"),MODEL_FT:summarize(entries,"MODEL_FT"),FT_EARLY_45_55:summarize(entries,"FT_EARLY_45_55"),CORNERS_UNDER:marketPredictions.summarizeMarketGroup(entries,"CORNERS_UNDER"),CARDS_OU:marketPredictions.summarizeMarketGroup(entries,"CARDS_OU"),CORNERS_BY_LINE:Object.fromEntries(marketPredictions.MARKET_LINES.filter(line=>line.marketType==="CORNERS").map(line=>[line.key,marketPredictions.summarizeMarketGroup(entries,"CORNERS_UNDER",line.target)])),CARDS_BY_LINE:Object.fromEntries(marketPredictions.MARKET_LINES.filter(line=>line.marketType==="CARDS").map(line=>[line.key,marketPredictions.summarizeMarketGroup(entries,"CARDS_OU",line.target)]))};
+ const summary={MODEL_25:summarize(entries,"MODEL_25"),MODEL_FT:summarize(entries,"MODEL_FT"),FT_EARLY_45_55:summarize(entries,"FT_EARLY_45_55"),CORNERS_UNDER:marketPredictions.summarizeMarketGroup(entries,"CORNERS_UNDER"),CARDS_OU:marketPredictions.summarizeMarketGroup(entries,"CARDS_OU"),CORNERS_BY_LINE:Object.fromEntries(marketPredictions.MARKET_LINES.filter(line=>line.marketType==="CORNERS").map(line=>[line.key,marketPredictions.summarizeMarketGroup(entries,"CORNERS_UNDER",line.target)])),CARDS_BY_LINE:Object.fromEntries(marketPredictions.MARKET_LINES.filter(line=>line.marketType==="CARDS").map(line=>[line.key,marketPredictions.summarizeMarketGroup(entries,"CARDS_OU",line.target)])),ONE_PER_MATCH_PORTFOLIO:summarizeOnePerMatch(entries)};
  const output={schema_version:1,source:"Flashscore",mode:"TOP_OPPORTUNITY_LEDGER",retention_policy:"permanent",updated_at:nowDate.toISOString(),feed_collected_at:feed.collected_at||null,total_entries:entries.length,summary,entries:entries.slice().sort((a,b)=>stamp(b.capturedAt)-stamp(a.capturedAt))};
  const tmp=file+".tmp";fs.writeFileSync(tmp,JSON.stringify(output,null,2)+"\n");fs.renameSync(tmp,file);
  // The permanent ledger can grow to many thousands of rows. Publish a compact UI view
@@ -73,4 +89,4 @@ function buildTopLedger(dataDir=DATA,nowDate=new Date()){
  return{total:entries.length,open:liveView.entries.length,summary,updated_at:output.updated_at,live_view:"ai-edge-top-opportunity-live.json"};
 }
 if(require.main===module){try{console.log("AI EDGE TOP OPPORTUNITY LEDGER",JSON.stringify(buildTopLedger()));}catch(e){console.error("AI EDGE TOP LEDGER FAILED:",e.message);process.exit(1);}}
-module.exports={summarize,buildTopLedger,topEntryKey,hasCaptured};
+module.exports={summarize,summarizeOnePerMatch,buildTopLedger,topEntryKey,hasCaptured};
