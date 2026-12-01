@@ -6,7 +6,7 @@ const DATA=process.argv[2]||path.resolve(__dirname,"..","data");
 const OUT=process.argv[3]||path.resolve(__dirname,"..","audit-output");
 const MODEL=JSON.parse(fs.readFileSync(path.join(DATA,"ai-edge-live-late-ft-model.json"),"utf8"));
 const OUTCOMES=JSON.parse(fs.readFileSync(path.join(DATA,"flashscore-confirmed-outcomes.json"),"utf8"));
-const BANDS=[{name:"45-55",from:45,to:55},{name:"55-65",from:55,to:65},{name:"65-75",from:65,to:75},{name:"75-85",from:75,to:86}];
+const BANDS=[{name:"60+",from:60,to:86},{name:"65+",from:65,to:86},{name:"70+",from:70,to:86},{name:"75+",from:75,to:86},{name:"80+",from:80,to:86}];
 function confirmed(o){return late.confirmedRegular(o);}
 function makeSamples(rows,band){
  const grouped=new Map();
@@ -47,7 +47,7 @@ function makeSamples(rows,band){
    const bandOffset=core?core.length+6:-1; // four one-hot time-window slots follow six score/time features
    if(bandOffset>=0&&bandOffset+3<x.length){
     x.fill(0,bandOffset,bandOffset+4);
-    const slot=band.name==="45-55"?0:band.name==="55-65"?1:band.name==="65-75"?2:3;
+    const slot=minute<65?0:minute<70?1:minute<75?2:3;
     x[bandOffset+slot]=1;
    }
    samples.push({id:matchId+"|"+row.snapshot.collected_at+"|"+bucket+"_FT_AUDIT",match_id:matchId,x,y:label,split:base.stableValidationMatch(matchId)?"validation":"train",minute});
@@ -68,7 +68,7 @@ function summarise(samples,trained){
  fs.mkdirSync(OUT,{recursive:true});
  const report={source:"Flashscore",started_at:MODEL.started_at,updated_at:MODEL.updated_at,lag_minutes:MODEL.lag_minutes,selection:"Latest eligible snapshot in each five-minute bucket; forward-only, confirmed regular-time matches; uncertain goals crossing the five-minute decision boundary excluded; split by match.",timeline_rows:timeline.length,windows:results};
  fs.writeFileSync(path.join(OUT,"ai-edge-ft-window-audit.json"),JSON.stringify(report,null,2)+"\n");
- const lines=["# FT capture-window audit","",`Data source: Flashscore | model activation: ${MODEL.started_at} | decision lag: ${MODEL.lag_minutes} minutes`,"","Each band uses the same label, five-minute lag, snapshot cadence, feature set and match-level train/validation split. This is a retrospective comparison, not live deployment.", "", "| Window | Samples | Matches | Goal rate | Validation matches | Validation goal rate | Model | Brier gain | Log-loss gain |","|---|---:|---:|---:|---:|---:|---|---:|---:|"];
+ const lines=["# FT capture-threshold audit","",`Data source: Flashscore | model activation: ${MODEL.started_at} | decision lag: ${MODEL.lag_minutes} minutes`,"","Each cohort includes eligible captures from its threshold through 85 minutes. Cohorts overlap intentionally. All use the same five-minute decision lag, snapshot cadence, feature set and match-level train/validation split. Time features distinguish 60-64, 65-69, 70-74 and 75-85 minutes. This is a retrospective comparison, not live deployment.", "", "| Capture from | Samples | Matches | Goal rate | Validation matches | Validation goal rate | Model | Brier gain | Log-loss gain |","|---|---:|---:|---:|---:|---:|---|---:|---:|"];
  for(const r of results)lines.push(`| ${r.window} | ${r.samples} | ${r.matches} | ${r.raw_goal_rate??"—"} | ${r.validation_matches} | ${r.validation_goal_rate??"—"} | ${r.model_status} | ${r.validation_metrics?.relative_brier_gain??"—"} | ${r.validation_metrics?.relative_log_loss_gain??"—"} |`);
  lines.push("","## Interpretation","Raw goal rate is descriptive only; compare model validation metrics and sample sizes. Do not move the live capture window unless an earlier band has adequate independent validation and calibration.");
  fs.writeFileSync(path.join(OUT,"ai-edge-ft-window-audit.md"),lines.join("\n")+"\n");
