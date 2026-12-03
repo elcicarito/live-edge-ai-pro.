@@ -179,12 +179,26 @@ for (const match of matches) {
 // Pull recent finished fixtures directly from Flashscore. Store final scores
 // separately from live snapshots; regulation totals are only emitted when all
 // first three period scores are present and numeric (OT/SO excluded).
-const finishedPayloads = await Promise.all([-2, -1, 0].map(async day => {
-  try { return await get("/matches", { sport: "hockey", day, status: "finished" }); }
-  catch (error) { console.log("HOCKEY FLASHSCORE FINISHED:", day, error.message); return null; }
+// Recent finished fixtures are refreshed every run. In addition, backfill one
+// older calendar day per collector cycle, walking backwards up to 90 days.
+// This gradually builds league-specific samples without issuing dozens of
+// historical requests on every five-minute collection.
+const existingArchiveForBackfill = await readJson(paths.archive, { matches: [] });
+const existingArchiveMatches = existingArchiveForBackfill.matches || [];
+const oldestArchivedMs = existingArchiveMatches
+  .map(match => Date.parse(match.date || ""))
+  .filter(Number.isFinite)
+  .reduce((min, value) => Math.min(min, value), Date.now());
+const daysBehind = Math.max(0, Math.floor((Date.now() - oldestArchivedMs) / 86400000));
+const backfillDay = daysBehind < 90 ? -Math.max(3, daysBehind + 1) : null;
+const finishedDays = [...new Set([-2, -1, 0, ...(backfillDay === null ? [] : [backfillDay])])];
+const finishedPayloads = await Promise.all(finishedDays.map(async day => {
+  try { return { day, payload: await get("/matches", { sport: "hockey", day, status: "finished" }) }; }
+  catch (error) { console.log("HOCKEY FLASHSCORE FINISHED:", day, error.message); return { day, payload: null }; }
 }));
 let finishedAdded = 0, regulationTargets = 0;
-for (const payload of finishedPayloads.filter(Boolean)) {
+for (const item of finishedPayloads.filter(x => x.payload)) {
+  const payload = item.payload;
   for (const row of allMatches(payload)) {
     const sourceId = String(row.id || "");
     const homeName = safeName(row.home), awayName = safeName(row.away);
@@ -214,9 +228,9 @@ for (const payload of finishedPayloads.filter(Boolean)) {
     if (!old?.final_result_confirmed) finishedAdded++;
   }
 }
-const archiveMatches = [...archiveMap.values()].sort((a,b) => Date.parse(b.date || b.collected_at || 0) - Date.parse(a.date || a.collected_at || 0)).slice(0, 1500);
+const archiveMatches = [...archiveMap.values()].sort((a,b) => Date.parse(b.date || b.collected_at || 0) - Date.parse(a.date || a.collected_at || 0)).slice(0, 15000);
 await fs.writeFile(paths.archive, JSON.stringify({ source: "Flashscore", updated_at: now, count: archiveMatches.length, matches: archiveMatches }, null, 2));
 const retention = Date.now() - 7 * 24 * 60 * 60 * 1000;
 const retained = historyRows.filter(row => Date.parse(row.collected_at || 0) >= retention).slice(-50000);
 await fs.writeFile(paths.history, retained.map(row => JSON.stringify(row)).join("\n") + (retained.length ? "\n" : ""));
-console.log("FLASHSCORE HOCKEY COLLECTOR:", JSON.stringify({ collected_at: now, raw_live_count: liveRows.length, live_count: matches.length, with_statistics: matches.filter(match => match.has_statistics).length, with_period: current.data_quality.matches_with_period, with_clock: current.data_quality.matches_with_clock, finished_added: finishedAdded, regulation_targets_available: regulationTargets, archive_count: archiveMatches.length, history_snapshots_7d: retained.length }));
+console.log("FLASHSCORE HOCKEY COLLECTOR:", JSON.stringify({ collected_at: now, raw_live_count: liveRows.length, live_count: matches.length, with_statistics: matches.filter(match => match.has_statistics).length, with_period: current.data_quality.matches_with_period, with_clock: current.data_quality.matches_with_clock, finished_added: finishedAdded, regulation_targets_available: regulationTargets, archive_count: archiveMatches.length, backfill_day: backfillDay, backfill_days_behind: daysBehind, history_snapshots_7d: retained.length }));
