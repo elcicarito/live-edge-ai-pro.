@@ -51,6 +51,12 @@ jobs:
           done
           echo "Flashscore API did not become healthy; ESPN hockey collection will continue."
           exit 1
+      - name: Validate hockey scripts
+        run: |
+          node --check scripts/hockey-flashscore-collector.mjs
+          node --check scripts/hockey-prematch-model.mjs
+          node --check hockey.js
+          node --check hockey-prematch.js
       - name: Collect ESPN hockey competitions
         run: node scripts/hockey-collector.mjs
       - name: Collect Flashscore LIVE hockey and timestamped statistics
