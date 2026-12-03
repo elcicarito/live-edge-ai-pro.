@@ -1,4 +1,4 @@
-name: ESPN HOCKEY LIVE COLLECTOR
+name: FLASHSCORE HOCKEY LIVE COLLECTOR
 
 on:
   push:
@@ -24,10 +24,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Restore latest live data snapshot
+      - name: Restore latest Flashscore data snapshot
         run: |
           git fetch --depth=1 origin hockey-data-v2
           git checkout origin/hockey-data-v2 -- data/
+
       - name: Checkout pinned Flashscore scraper source
         uses: actions/checkout@v4
         continue-on-error: true
@@ -35,15 +36,17 @@ jobs:
           repository: omkarcloud/flashscore-scraper
           ref: af784a918fc94339fd2c8ff0fadc1da69a6139d8
           path: .flashscore-scraper
+
       - name: Build isolated Flashscore API
         continue-on-error: true
         run: |
           if [ -f .flashscore-scraper/Dockerfile ]; then
             docker build -t live-edge-hockey-flashscore .flashscore-scraper
           else
-            echo "Flashscore scraper unavailable; ESPN hockey collection will continue."
+            echo "Flashscore scraper unavailable; keeping the last successful Flashscore snapshot."
             exit 1
           fi
+
       - name: Start Flashscore API
         continue-on-error: true
         run: |
@@ -55,16 +58,16 @@ jobs:
             fi
             sleep 2
           done
-          echo "Flashscore API did not become healthy; ESPN hockey collection will continue."
+          echo "Flashscore API did not become healthy; keeping the last successful Flashscore snapshot."
           exit 1
-      - name: Validate hockey scripts
+
+      - name: Validate Flashscore hockey scripts
         run: |
           node --check scripts/hockey-flashscore-collector.mjs
           node --check scripts/hockey-prematch-model.mjs
           node --check hockey.js
           node --check hockey-prematch.js
-      - name: Collect ESPN hockey competitions
-        run: node scripts/hockey-collector.mjs
+
       - name: Collect Flashscore LIVE hockey and timestamped statistics
         run: |
           if curl --silent --fail http://127.0.0.1:8000/health >/dev/null; then
@@ -72,12 +75,15 @@ jobs:
           else
             echo "Flashscore hockey unavailable in this run; keeping the last successful Flashscore snapshot."
           fi
+
       - name: Train and update Flashscore hockey pre-match predictions
         run: node scripts/hockey-prematch-model.mjs
+
       - name: Stop Flashscore API
         if: always()
         run: docker logs live-edge-hockey-flashscore 2>&1 | tail -n 80 || true
-      - name: Commit hockey data
+
+      - name: Commit Flashscore hockey data
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -85,8 +91,8 @@ jobs:
           git reset --mixed origin/hockey-data-v2
           git add data/
           if git diff --cached --quiet; then
-            echo "No hockey data changes."
+            echo "No Flashscore data changes."
             exit 0
           fi
-          git commit -m "Update ESPN and Flashscore hockey live data"
+          git commit -m "Update Flashscore hockey live and pre-match data"
           git push origin HEAD:hockey-data-v2
