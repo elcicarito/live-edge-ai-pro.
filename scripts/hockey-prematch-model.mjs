@@ -14,6 +14,12 @@ const MIN_TRAIN_BETS = 150;
 const MIN_VALIDATION_BETS = 75;
 const MIN_COMBINED_BETS = 200;
 const MIN_SPLIT_ROI = 2;
+// League-level approval is intentionally lower than the pooled legacy audit,
+// but still requires meaningful chronological samples in both train and validation.
+const MIN_LEAGUE_TRAIN_BETS = 80;
+const MIN_LEAGUE_VALIDATION_BETS = 35;
+const MIN_LEAGUE_COMBINED_BETS = 120;
+const MIN_LEAGUE_SPLIT_ROI = 2;
 const MAX_PREDICTIONS = 3000;
 
 const archiveSource = JSON.parse(await fs.readFile(ARCHIVE, "utf8"));
@@ -266,11 +272,11 @@ const leagueBacktest = [...new Set(historicalPredictions.map(row => row.league_s
         delete stats[period + "_profit"];
       }
       stats.approved =
-        stats.train_bets >= MIN_TRAIN_BETS &&
-        stats.validation_bets >= MIN_VALIDATION_BETS &&
-        stats.train_bets + stats.validation_bets >= MIN_COMBINED_BETS &&
-        stats.train_roi_pct >= MIN_SPLIT_ROI &&
-        stats.validation_roi_pct >= MIN_SPLIT_ROI;
+        stats.train_bets >= MIN_LEAGUE_TRAIN_BETS &&
+        stats.validation_bets >= MIN_LEAGUE_VALIDATION_BETS &&
+        stats.train_bets + stats.validation_bets >= MIN_LEAGUE_COMBINED_BETS &&
+        stats.train_roi_pct >= MIN_LEAGUE_SPLIT_ROI &&
+        stats.validation_roi_pct >= MIN_LEAGUE_SPLIT_ROI;
       stats.profit_units = round(stats.profit_units);
       return stats;
     });
@@ -350,7 +356,7 @@ const payload = {
     candidate_probability_pct: MIN_CANDIDATE_PROBABILITY * 100,
     minimum_odds_factor: MIN_ODDS_EDGE,
     stake_units: 1,
-    approval_rule: "Each league and market is approved independently: at least 200 train+validation bets, at least 150 train and 75 validation bets, ROI of at least 2% in both. Final 20% holdout is report-only and never approves a market.",
+    approval_rule: "Each league and market is approved independently: at least 120 train+validation bets, at least 80 train and 35 validation bets, ROI of at least 2% in both. Final 20% holdout is report-only and never approves a market.",
     settlement: "60 minutes / regulation only; overtime and shootout goals excluded",
     odds_note: "Fair and minimum odds are model-derived reference prices, not historical bookmaker odds. ROI is a simulated flat 1-unit return at model minimum odds."
   },
