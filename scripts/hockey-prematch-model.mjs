@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 const ARCHIVE = "data/hockey-flashscore-archive.json";
 const UPCOMING = "data/hockey-flashscore-upcoming.json";
 const OUTPUT = "data/hockey-flashscore-predictions.json";
+// Upcoming fixtures are restored from the Flashscore data branch by the audit workflow.
 const LINES = [4.5, 5.5, 6.5];
 const MIN_LEAGUE_MATCHES = 12;
 const MIN_TEAM_MATCHES = 3;
