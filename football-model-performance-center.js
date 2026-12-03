@@ -191,7 +191,11 @@
     note.style.cssText = "font-size:10px;line-height:1.55;color:#aebed0;margin:10px 1px 2px;";
     target.appendChild(note);
   }
+  let refreshInFlight = false;
   async function refresh() {
+    if (refreshInFlight) return;
+    refreshInFlight = true;
+    try {
     const results = await Promise.allSettled([read(URLS.btts), read(URLS.model), read(URLS.late), read(URLS.corners), read(URLS.cards), read(URLS.ledger)]);
     const data = {
       btts: results[0].status === "fulfilled" ? results[0].value : null,
@@ -210,8 +214,14 @@
       target.appendChild(warning);
     }
   }
-  refresh().catch(error => {
-    target.textContent = "Performance Center sa nepodarilo načítať: " + (error?.message || "neznáma chyba");
+    } finally {
+      refreshInFlight = false;
+    }
+  }
+  const panel = document.getElementById("football-model-performance-center");
+  if (panel) panel.addEventListener("toggle", () => {
+    if (panel.open) refresh().catch(error => {
+      target.textContent = "Performance Center sa nepodarilo načítať: " + (error?.message || "neznáma chyba");
+    });
   });
-  window.setInterval(() => refresh().catch(() => {}), 60000);
 })();
