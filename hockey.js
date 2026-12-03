@@ -44,15 +44,22 @@
   }
   function selectView(view) {
     const isArchive = view === "archive";
-    livePanel.style.display = isArchive ? "none" : "block";
+    const isPrematch = view === "prematch";
+    const prematchPanel = document.getElementById("hockey-prematch-panel");
+    const prematchTab = document.getElementById("hockey-prematch-tab");
+    livePanel.style.display = isArchive || isPrematch ? "none" : "block";
     archivePanel.style.display = isArchive ? "block" : "none";
-    liveTab.classList.toggle("active", !isArchive);
+    if (prematchPanel) prematchPanel.style.display = isPrematch ? "block" : "none";
+    liveTab.classList.toggle("active", !isArchive && !isPrematch);
     archiveTab.classList.toggle("active", isArchive);
-    liveTab.setAttribute("aria-pressed", String(!isArchive));
+    if (prematchTab) prematchTab.classList.toggle("active", isPrematch);
+    liveTab.setAttribute("aria-pressed", String(!isArchive && !isPrematch));
     archiveTab.setAttribute("aria-pressed", String(isArchive));
+    if (prematchTab) prematchTab.setAttribute("aria-pressed", String(isPrematch));
   }
   liveTab.addEventListener("click", () => selectView("live"));
   archiveTab.addEventListener("click", () => selectView("archive"));
+  document.addEventListener("hockey:view", event => selectView(event.detail));
   function card(match, archived) {
     const period = match.period ? ` · ${match.period}. tretina` : "";
     const state = archived ? "UKONČENÉ" : (match.status_text || "LIVE");
@@ -127,4 +134,8 @@
   }
   load();
   setInterval(load, 60000);
+  const prematchScript = document.createElement("script");
+  prematchScript.src = "./hockey-prematch.js?v=1";
+  prematchScript.async = true;
+  document.head.appendChild(prematchScript);
 })();
