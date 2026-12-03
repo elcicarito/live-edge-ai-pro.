@@ -266,7 +266,8 @@ const payload={
     first_match:all[0]?.date||null,last_match:all.at(-1)?.date||null,
     historical_predictions_generated:historicalPredictions.length,
     skipped_insufficient_history:skipped,
-    chronological_validation_start:validationStart===Infinity?null:new Date(validationStart).toISOString(),\n    chronological_holdout_start:holdoutStart===Infinity?null:new Date(holdoutStart).toISOString()
+    chronological_validation_start:validationStart===Infinity?null:new Date(validationStart).toISOString(),
+    chronological_holdout_start:holdoutStart===Infinity?null:new Date(holdoutStart).toISOString()
   },
   backtest:Object.values(audit).map(r=>({
     line:r.line,eligible:r.eligible,bets:r.bets,hits:r.hits,misses:r.misses,
