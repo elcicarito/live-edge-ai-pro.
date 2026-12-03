@@ -3,13 +3,13 @@ import fs from "node:fs/promises";
 const ARCHIVE = "data/hockey-flashscore-archive.json";
 const UPCOMING = "data/hockey-flashscore-upcoming.json";
 const OUTPUT = "data/hockey-flashscore-predictions.json";
-const MODEL_VERSION = "HOCKEY_PREMATCH_WF_3_HOLDOUT_SAFE";
+const MODEL_VERSION = "HOCKEY_PREMATCH_WF_4_OVER45_CALIBRATED";
 const LINES = [4.5, 5.5, 6.5];
 const MIN_LEAGUE_MATCHES = 12;
 const TEAM_WINDOW = 10;
 const TEAM_BLEND = 0.25;
 const MIN_ODDS_EDGE = 1.10;
-const MIN_CANDIDATE_PROBABILITY = 0.45;
+const MIN_CANDIDATE_PROBABILITY = 0.40;
 const MIN_APPROVED_BETS = 200;
 const MAX_PREDICTIONS = 3000;
 
@@ -154,7 +154,7 @@ for(const r of Object.values(audit)) {
   // Approval uses development + validation only. Final holdout stays unseen.
   r.approved=(r.train.bets+r.validation.bets)>=MIN_APPROVED_BETS &&
     r.train.bets>=150 && r.validation.bets>=75 &&
-    Number(r.train.roi_pct)>0 && Number(r.validation.roi_pct)>0;
+    Number(r.train.roi_pct)>=2 && Number(r.validation.roi_pct)>=2;
 }
 const approvedLines=new Map(Object.values(audit).map(r=>[r.line,{
   approved:r.approved,bets:r.bets,roi_pct:r.roi_pct,
@@ -257,7 +257,7 @@ const payload={
     league_probability_weight_pct:75,team_probability_weight_pct:25,team_window_matches:TEAM_WINDOW,
     minimum_league_history:MIN_LEAGUE_MATCHES,candidate_probability_pct:MIN_CANDIDATE_PROBABILITY*100,
     minimum_odds_factor:MIN_ODDS_EDGE,stake_units:1,
-    approval_rule:"At least 200 train+validation bets, at least 150 train and 75 validation bets, positive ROI in both. Final 20% holdout is report-only and never used for approval.",
+    approval_rule:"At least 200 train+validation bets, at least 150 train and 75 validation bets, ROI of at least 2% in both. Final 20% holdout is report-only and never used for approval.",
     settlement:"60 minutes / regulation only; overtime and shootout goals excluded",
     odds_note:"Fair and minimum odds are model-derived reference prices, not historical bookmaker odds. ROI is a simulated flat 1-unit return at model minimum odds."
   },
