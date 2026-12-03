@@ -60,6 +60,8 @@ jobs:
           else
             echo "Flashscore hockey unavailable in this run; keeping the last successful Flashscore snapshot."
           fi
+      - name: Train and update Flashscore hockey pre-match predictions
+        run: node scripts/hockey-prematch-model.mjs
       - name: Stop Flashscore API
         if: always()
         run: docker logs live-edge-hockey-flashscore 2>&1 | tail -n 80 || true
