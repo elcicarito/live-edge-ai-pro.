@@ -339,7 +339,7 @@ function buildShadowStats(rows, leagueSlug = null, leagueName = null) {
       stats[period + "_roi_pct"] = bets ? round(stats[period + "_profit"] / bets * 100, 2) : null;
       delete stats[period + "_profit"];
     }
-    stats.approved_for_shadow_review =
+    stats.approved_for_shadow_review = Boolean(leagueSlug) &&
       stats.train_bets >= MIN_LEAGUE_TRAIN_BETS &&
       stats.validation_bets >= MIN_LEAGUE_VALIDATION_BETS &&
       stats.train_bets + stats.validation_bets >= MIN_LEAGUE_COMBINED_BETS &&
