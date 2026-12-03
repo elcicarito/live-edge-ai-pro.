@@ -32,7 +32,12 @@
     const norm = value => teamKey(value);
     const home = norm(match.home?.name), away = norm(match.away?.name);
     const candidates = prematchData?.predictions || [];
-    const prediction = candidates.find(p => p.league_slug === slug && norm(p.home) === home && norm(p.away) === away);
+    const prediction = candidates.find(p => {
+      if (p.league_slug !== slug) return false;
+      const pHome = p.home || String(p.fixture_name || "").split(/\s+[–—-]\s+/)[0];
+      const pAway = p.away || String(p.fixture_name || "").split(/\s+[–—-]\s+/)[1];
+      return norm(pHome) === home && norm(pAway) === away;
+    });
     const market = prediction?.markets?.find(x => Number(x.line) === 5.5);
     const history = leagueStat && Number(leagueStat.bets) > 0
       ? `${Number(leagueStat.hit_rate_pct).toFixed(1)}% (${leagueStat.hits}/${leagueStat.bets})`
