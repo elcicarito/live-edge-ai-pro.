@@ -3,7 +3,7 @@ import fs from "node:fs/promises";
 const ARCHIVE = "data/hockey-flashscore-archive.json";
 const UPCOMING = "data/hockey-flashscore-upcoming.json";
 const OUTPUT = "data/hockey-flashscore-predictions.json";
-const MODEL_VERSION = "HOCKEY_PREMATCH_WF_2_EMPIRICAL";
+const MODEL_VERSION = "HOCKEY_PREMATCH_WF_3_HOLDOUT_SAFE";
 const LINES = [4.5, 5.5, 6.5];
 const MIN_LEAGUE_MATCHES = 12;
 const TEAM_WINDOW = 10;
@@ -88,9 +88,13 @@ const historicalPredictions=[];
 const audit=Object.fromEntries(LINES.map(line=>[line,{
   line,eligible:0,bets:0,hits:0,misses:0,profit_units:0,
   train:{bets:0,hits:0,misses:0,profit_units:0},
+  validation:{bets:0,hits:0,misses:0,profit_units:0},
   holdout:{bets:0,hits:0,misses:0,profit_units:0}
 }]));
-const holdoutStart=all[Math.floor(all.length*.7)]?.dateMs ?? Infinity;
+// Chronological 60/20/20 split. The final holdout is diagnostic only and
+// must never be used to approve/select a market.
+const validationStart=all[Math.floor(all.length*.6)]?.dateMs ?? Infinity;
+const holdoutStart=all[Math.floor(all.length*.8)]?.dateMs ?? Infinity;
 let skipped=0;
 for(let i=0;i<all.length;) {
   let j=i+1;
@@ -117,7 +121,7 @@ for(let i=0;i<all.length;) {
         if(x.candidate){
           a.bets++;
           if(hit){a.hits++;a.profit_units+=profit;}else{a.misses++;a.profit_units-=1;}
-          const bucket=m.dateMs<holdoutStart?a.train:a.holdout;
+          const bucket=m.dateMs<validationStart?a.train:(m.dateMs<holdoutStart?a.validation:a.holdout);
           bucket.bets++;
           if(hit){bucket.hits++;bucket.profit_units+=profit;}else{bucket.misses++;bucket.profit_units-=1;}
         }
@@ -139,25 +143,32 @@ const summarize = r => {
 for(const r of Object.values(audit)) {
   summarize(r);
   summarize(r.train);
+  summarize(r.validation);
   summarize(r.holdout);
   r.train_bets=r.train.bets;
   r.train_roi_pct=r.train.roi_pct;
+  r.validation_bets=r.validation.bets;
+  r.validation_roi_pct=r.validation.roi_pct;
   r.holdout_bets=r.holdout.bets;
   r.holdout_roi_pct=r.holdout.roi_pct;
-  r.approved= r.bets>=MIN_APPROVED_BETS &&
-    r.train.bets>=100 && r.holdout.bets>=100 &&
-    Number(r.train.roi_pct)>0 && Number(r.holdout.roi_pct)>0;
+  // Approval uses development + validation only. Final holdout stays unseen.
+  r.approved=(r.train.bets+r.validation.bets)>=MIN_APPROVED_BETS &&
+    r.train.bets>=150 && r.validation.bets>=75 &&
+    Number(r.train.roi_pct)>0 && Number(r.validation.roi_pct)>0;
 }
 const approvedLines=new Map(Object.values(audit).map(r=>[r.line,{
   approved:r.approved,bets:r.bets,roi_pct:r.roi_pct,
-  train_roi_pct:r.train_roi_pct,holdout_roi_pct:r.holdout_roi_pct,
-  holdout_bets:r.holdout_bets
+  train_roi_pct:r.train_roi_pct,
+  validation_roi_pct:r.validation_roi_pct,validation_bets:r.validation_bets,
+  holdout_roi_pct:r.holdout_roi_pct,holdout_bets:r.holdout_bets
 }]));
 for(const row of historicalPredictions) {
   for(const market of row.markets) {
-    market.candidate=Boolean(market.threshold_passed && approvedLines.get(market.line)?.approved);
-    market.validation_roi_pct=approvedLines.get(market.line)?.holdout_roi_pct??null;
-    market.validation_bets=approvedLines.get(market.line)?.holdout_bets??0;
+    // Historical rows retain the original probability threshold only.
+    // Upcoming picks additionally require train + validation approval.
+    market.candidate=Boolean(market.threshold_passed);
+    market.holdout_roi_pct=approvedLines.get(market.line)?.holdout_roi_pct??null;
+    market.holdout_bets=approvedLines.get(market.line)?.holdout_bets??0;
   }
 }
 
@@ -211,8 +222,10 @@ for(const fixture of upcoming) {
     const validation=approvedLines.get(market.line);
     return {...market,
       candidate:Boolean(market.candidate && validation?.approved),
-      validation_bets:validation?.holdout_bets??0,
-      validation_roi_pct:validation?.holdout_roi_pct??null,
+      validation_bets:validation?.validation_bets??0,
+      validation_roi_pct:validation?.validation_roi_pct??null,
+      holdout_bets:validation?.holdout_bets??0,
+      holdout_roi_pct:validation?.holdout_roi_pct??null,
       full_backtest_roi_pct:validation?.roi_pct??null
     };
   });
@@ -238,13 +251,13 @@ const legacyProfit=legacySettledMarkets.reduce((sum,m)=>sum+Number(m.profit_unit
 
 const payload={
   source:"Flashscore",updated_at:new Date().toISOString(),model_version:MODEL_VERSION,
-  method:"Chronological walk-forward empirical OVER probability. Probability = 75% prior league frequency + 25% combined last-10 team-match frequency; only confirmed regulation-time results before kickoff. Same-timestamp matches are grouped to prevent leakage. Expected goals remain a separate team/league scoring estimate.",
+  method:"Chronological walk-forward empirical OVER probability. Probability = 75% prior league frequency + 25% combined last-10 team-match frequency; only confirmed regulation-time results before kickoff. Same-timestamp matches are grouped to prevent leakage. Market approval uses chronological 60% train + 20% validation; final 20% holdout is report-only and never approves a market.",
   policy:{
     probability_method:"Empirical league/team frequency blend",
     league_probability_weight_pct:75,team_probability_weight_pct:25,team_window_matches:TEAM_WINDOW,
     minimum_league_history:MIN_LEAGUE_MATCHES,candidate_probability_pct:MIN_CANDIDATE_PROBABILITY*100,
     minimum_odds_factor:MIN_ODDS_EDGE,stake_units:1,
-    approval_rule:"At least 200 walk-forward bets, at least 100 in both chronological train and holdout, and positive ROI in both.",
+    approval_rule:"At least 200 train+validation bets, at least 150 train and 75 validation bets, positive ROI in both. Final 20% holdout is report-only and never used for approval.",
     settlement:"60 minutes / regulation only; overtime and shootout goals excluded",
     odds_note:"Fair and minimum odds are model-derived reference prices, not historical bookmaker odds. ROI is a simulated flat 1-unit return at model minimum odds."
   },
@@ -253,12 +266,13 @@ const payload={
     first_match:all[0]?.date||null,last_match:all.at(-1)?.date||null,
     historical_predictions_generated:historicalPredictions.length,
     skipped_insufficient_history:skipped,
-    chronological_holdout_start:holdoutStart===Infinity?null:new Date(holdoutStart).toISOString()
+    chronological_validation_start:validationStart===Infinity?null:new Date(validationStart).toISOString(),\n    chronological_holdout_start:holdoutStart===Infinity?null:new Date(holdoutStart).toISOString()
   },
   backtest:Object.values(audit).map(r=>({
     line:r.line,eligible:r.eligible,bets:r.bets,hits:r.hits,misses:r.misses,
     profit_units:r.profit_units,hit_rate_pct:r.hit_rate_pct,roi_pct:r.roi_pct,
     train_bets:r.train_bets,train_roi_pct:r.train_roi_pct,
+    validation_bets:r.validation_bets,validation_roi_pct:r.validation_roi_pct,
     holdout_bets:r.holdout_bets,holdout_roi_pct:r.holdout_roi_pct,
     approved:r.approved
   })),
