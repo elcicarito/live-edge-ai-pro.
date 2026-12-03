@@ -164,7 +164,7 @@ for (let i = 0; i < archiveRows.length;) {
 function splitBoundaries(rows) {
   const groups = [];
   for (const row of rows) {
-    const time = Date.parse(row.date);
+    const time = Number.isFinite(row.dateMs) ? row.dateMs : Date.parse(row.date);
     const last = groups[groups.length - 1];
     if (last && last.time === time) last.count++;
     else groups.push({ time, count: 1 });
@@ -181,7 +181,7 @@ function splitBoundaries(rows) {
   return { validationStart, holdoutStart };
 }
 
-const splits = splitBoundaries(historicalPredictions);
+const splits = splitBoundaries(archiveRows);
 function periodFor(row) {
   const time = Date.parse(row.date);
   if (time < splits.validationStart) return "train";
