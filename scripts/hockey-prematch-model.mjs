@@ -57,7 +57,7 @@ function addResult(match) {
     [match.home?.name, match.hg, match.ag],
     [match.away?.name, match.ag, match.hg]
   ]) {
-    const teamKey = key(team);
+    const teamKey = `${leagueKey}::${key(team)}`;
     if (!teamKey) continue;
     if (!teamHistory.has(teamKey)) teamHistory.set(teamKey, []);
     teamHistory.get(teamKey).push({ scored, conceded, total: scored + conceded });
@@ -70,8 +70,9 @@ function predict(match) {
 
   const leagueTotal = mean(league);
   const leagueTeamGoals = leagueTotal / 2;
-  const homeHistory = (teamHistory.get(key(match.home?.name)) || []).slice(-TEAM_WINDOW);
-  const awayHistory = (teamHistory.get(key(match.away?.name)) || []).slice(-TEAM_WINDOW);
+  const leagueTeamPrefix = String(match.league_slug || "unknown") + "::";
+  const homeHistory = (teamHistory.get(leagueTeamPrefix + key(match.home?.name)) || []).slice(-TEAM_WINDOW);
+  const awayHistory = (teamHistory.get(leagueTeamPrefix + key(match.away?.name)) || []).slice(-TEAM_WINDOW);
 
   const homeAttackRaw = homeHistory.length >= 3 ? mean(homeHistory.map(x => x.scored)) : leagueTeamGoals;
   const homeDefenceRaw = homeHistory.length >= 3 ? mean(homeHistory.map(x => x.conceded)) : leagueTeamGoals;
@@ -182,10 +183,15 @@ function splitBoundaries(rows) {
 }
 
 const splits = splitBoundaries(archiveRows);
+const splitsByLeague = new Map(
+  [...new Set(archiveRows.map(row => String(row.league_slug || "unknown")))]
+    .map(slug => [slug, splitBoundaries(archiveRows.filter(row => String(row.league_slug || "unknown") === slug))])
+);
 function periodFor(row) {
   const time = Date.parse(row.date);
-  if (time < splits.validationStart) return "train";
-  if (time < splits.holdoutStart) return "validation";
+  const split = splitsByLeague.get(String(row.league_slug || "unknown")) || splits;
+  if (time < split.validationStart) return "train";
+  if (time < split.holdoutStart) return "validation";
   return "holdout";
 }
 
@@ -227,6 +233,49 @@ const backtest = LINES.map(line => {
   return stats;
 });
 
+// Independent approval and ROI for every league and market. No league borrows
+// another league's team form, scoring baseline, validation split or approval.
+const leagueBacktest = [...new Set(historicalPredictions.map(row => row.league_slug))]
+  .sort()
+  .flatMap(slug => {
+    const rows = historicalPredictions.filter(row => row.league_slug === slug);
+    const leagueName = rows[0]?.league_name || slug;
+    return LINES.map(line => {
+      const stats = {
+        league_slug: slug, league_name: leagueName, line,
+        eligible: rows.length, bets: 0, hits: 0, misses: 0, profit_units: 0,
+        train_bets: 0, train_profit: 0,
+        validation_bets: 0, validation_profit: 0,
+        holdout_bets: 0, holdout_profit: 0
+      };
+      for (const row of rows) {
+        const market = row.markets.find(item => item.line === line);
+        if (!market?.candidate) continue;
+        stats.bets++;
+        if (market.result === "HIT") stats.hits++; else stats.misses++;
+        stats.profit_units += market.profit_units;
+        const period = periodFor(row);
+        stats[period + "_bets"]++;
+        stats[period + "_profit"] += market.profit_units;
+      }
+      stats.hit_rate_pct = stats.bets ? round(stats.hits / stats.bets * 100, 2) : null;
+      stats.roi_pct = stats.bets ? round(stats.profit_units / stats.bets * 100, 2) : null;
+      for (const period of ["train", "validation", "holdout"]) {
+        const bets = stats[period + "_bets"];
+        stats[period + "_roi_pct"] = bets ? round(stats[period + "_profit"] / bets * 100, 2) : null;
+        delete stats[period + "_profit"];
+      }
+      stats.approved =
+        stats.train_bets >= MIN_TRAIN_BETS &&
+        stats.validation_bets >= MIN_VALIDATION_BETS &&
+        stats.train_bets + stats.validation_bets >= MIN_COMBINED_BETS &&
+        stats.train_roi_pct >= MIN_SPLIT_ROI &&
+        stats.validation_roi_pct >= MIN_SPLIT_ROI;
+      stats.profit_units = round(stats.profit_units);
+      return stats;
+    });
+  });
+const leagueStatsByKey = new Map(leagueBacktest.map(row => [row.league_slug + "::" + row.line, row]));
 const validationByLine = new Map(backtest.map(x => [x.line, x]));
 for (const row of historicalPredictions) {
   for (const market of row.markets) {
@@ -234,6 +283,11 @@ for (const row of historicalPredictions) {
     market.holdout_roi_pct = stats.holdout_roi_pct;
     market.holdout_bets = stats.holdout_bets;
     market.full_backtest_roi_pct = stats.roi_pct;
+    const leagueStats = leagueStatsByKey.get(row.league_slug + "::" + market.line);
+    market.league_approved = Boolean(leagueStats?.approved);
+    market.league_roi_pct = leagueStats?.roi_pct ?? null;
+    market.league_holdout_roi_pct = leagueStats?.holdout_roi_pct ?? null;
+    market.league_bets = leagueStats?.bets ?? 0;
     market.threshold_passed = market.candidate;
   }
 }
@@ -249,7 +303,7 @@ for (const match of upcomingRows) {
     league_name: match.league_name || match.league_slug || "Hokej",
     kickoff: match.kickoff || match.date,
     source: "Flashscore",
-    model_version: "HOCKEY_PREMATCH_WF_5_CALIBRATED",
+    model_version: "HOCKEY_PREMATCH_WF_6_LEAGUE_SPECIFIC",
     created_at: new Date().toISOString(),
     status: "open",
     expected_home_goals: model.expected_home_goals,
@@ -258,8 +312,20 @@ for (const match of upcomingRows) {
     history: model.history,
     markets: model.markets.map(market => {
       const stats = validationByLine.get(market.line);
+      const leagueStats = leagueStatsByKey.get(String(match.league_slug || "unknown") + "::" + market.line);
       return {
         ...market,
+        threshold_candidate: market.candidate,
+        candidate: Boolean(market.candidate && leagueStats?.approved),
+        approved: Boolean(leagueStats?.approved),
+        league_bets: leagueStats?.bets ?? 0,
+        league_train_bets: leagueStats?.train_bets ?? 0,
+        league_validation_bets: leagueStats?.validation_bets ?? 0,
+        league_train_roi_pct: leagueStats?.train_roi_pct ?? null,
+        league_validation_roi_pct: leagueStats?.validation_roi_pct ?? null,
+        league_roi_pct: leagueStats?.roi_pct ?? null,
+        league_holdout_bets: leagueStats?.holdout_bets ?? 0,
+        league_holdout_roi_pct: leagueStats?.holdout_roi_pct ?? null,
         validation_bets: stats.validation_bets,
         validation_roi_pct: stats.validation_roi_pct,
         holdout_bets: stats.holdout_bets,
@@ -273,10 +339,10 @@ for (const match of upcomingRows) {
 const payload = {
   source: "Flashscore",
   updated_at: new Date().toISOString(),
-  model_version: "HOCKEY_PREMATCH_WF_5_CALIBRATED",
-  method: "Chronological walk-forward empirical OVER probability. Probability = 75% prior league frequency + 25% combined last-10 team-match frequency; only confirmed regulation-time results before kickoff. Same-timestamp matches are grouped to prevent leakage. Approval is based on chronological train and validation only; final 20% holdout is report-only.",
+  model_version: "HOCKEY_PREMATCH_WF_6_LEAGUE_SPECIFIC",
+  method: "League-isolated chronological walk-forward model. Every league has its own scoring baseline, team histories, chronological train/validation/holdout split and market approval. Team histories are keyed by league plus team; no cross-league pooling. Only earlier confirmed regulation-time results are used; same-timestamp matches are grouped to prevent leakage.",
   policy: {
-    probability_method: "Empirical league/team frequency blend",
+    probability_method: "Independent empirical league/team frequency blend per competition",
     league_probability_weight_pct: 75,
     team_probability_weight_pct: 25,
     team_window_matches: TEAM_WINDOW,
@@ -284,7 +350,7 @@ const payload = {
     candidate_probability_pct: MIN_CANDIDATE_PROBABILITY * 100,
     minimum_odds_factor: MIN_ODDS_EDGE,
     stake_units: 1,
-    approval_rule: "At least 200 train+validation bets, at least 150 train and 75 validation bets, ROI of at least 2% in both. Final 20% holdout is report-only and never approves a market.",
+    approval_rule: "Each league and market is approved independently: at least 200 train+validation bets, at least 150 train and 75 validation bets, ROI of at least 2% in both. Final 20% holdout is report-only and never approves a market.",
     settlement: "60 minutes / regulation only; overtime and shootout goals excluded",
     odds_note: "Fair and minimum odds are model-derived reference prices, not historical bookmaker odds. ROI is a simulated flat 1-unit return at model minimum odds."
   },
@@ -299,6 +365,13 @@ const payload = {
     chronological_holdout_start: splits.holdoutStart ? new Date(splits.holdoutStart).toISOString() : null
   },
   backtest,
+  league_backtest: leagueBacktest,
+  league_models: [...new Set(archiveRows.map(row => String(row.league_slug || "unknown")))].map(slug => ({
+    league_slug: slug,
+    league_name: archiveRows.find(row => String(row.league_slug || "unknown") === slug)?.league_name || slug,
+    confirmed_matches: archiveRows.filter(row => String(row.league_slug || "unknown") === slug).length,
+    markets_approved: leagueBacktest.filter(row => row.league_slug === slug && row.approved).map(row => "OVER " + row.line.toFixed(1))
+  })),
   upcoming_count: upcomingRows.length,
   predictions: upcomingPredictions.slice(0, MAX_PREDICTIONS),
   historical_predictions: historicalPredictions.slice(-MAX_PREDICTIONS),
