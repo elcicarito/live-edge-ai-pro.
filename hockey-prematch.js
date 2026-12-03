@@ -1,121 +1,30 @@
 (() => {
-  const root = document.getElementById("hockey-view");
-  if (!root || document.getElementById("hockey-prematch-panel")) return;
-  const switcher = root.querySelector(".hockey-switch");
-  const archivePanel = document.getElementById("hockey-archive-panel");
-  if (!switcher || !archivePanel) return;
-
-  const tab = document.createElement("button");
-  tab.id = "hockey-prematch-tab";
-  tab.className = "basketball-view-tab";
-  tab.type = "button";
-  tab.setAttribute("aria-pressed", "false");
-  tab.textContent = "🎯 PREMATCH AI";
-  switcher.appendChild(tab);
-
-  const panel = document.createElement("section");
-  panel.id = "hockey-prematch-panel";
-  panel.style.display = "none";
-  panel.innerHTML = `
-    <div class="card hockey-panel">
-      <div class="hockey-section-heading">
-        <div><span>HOCKEY INTELLIGENCE · PREMATCH ONLY</span><h3>AI HOCKEY PREMATCH</h3></div>
-        <b class="hockey-section-icon">🎯</b>
-      </div>
-      <p class="hockey-meta">Predikcie sa počítajú iba pred začiatkom zápasu. Výsledok sa vyhodnocuje po 60 minútach; predĺženie a nájazdy sa do gólových hraníc nezapočítavajú.</p>
-      <div id="hockey-prematch-status" class="hockey-meta" style="margin-top:9px">Načítavam historický audit a predikcie…</div>
-      <div id="hockey-prematch-metrics" class="hockey-quality-grid" style="margin-top:10px"></div>
-    </div>
-    <div class="card hockey-panel">
-      <div class="hockey-section-heading"><div><span>TOP PREMATCH OPPORTUNITIES</span><h3>Nadchádzajúce zápasy</h3></div><b class="hockey-section-icon">⌁</b></div>
-      <div id="hockey-prematch-fixtures"><p class="hockey-meta">Čakám na predzápasový rozpis Flashscore.</p></div>
-    </div>
-    <div class="card hockey-panel">
-      <div class="hockey-section-heading"><div><span>WALK-FORWARD VALIDATION</span><h3>Historický test modelu</h3></div><b class="hockey-section-icon">▥</b></div>
-      <div id="hockey-prematch-backtest"><p class="hockey-meta">Historický audit sa pripravuje…</p></div>
-      <p class="hockey-quality-note">Test používa iba zápasy odohrané pred testovaným zápasom. ROI je simulované pri teoretickom minimálnom kurze = férový kurz × 1,05; nejde o skutočné historické kurzy bookmakerov.</p>
-    </div>
-    <div class="card hockey-panel">
-      <div class="hockey-section-heading"><div><span>LOCKED PREDICTION LEDGER</span><h3>História predikcií</h3></div><b class="hockey-section-icon">▤</b></div>
-      <div id="hockey-prematch-ledger"><p class="hockey-meta">Zatiaľ bez uložených predikcií.</p></div>
-    </div>
-    <div class="hockey-footnote"><b>MODEL POLICY</b><p>Samostatný Flashscore-only model. Vklad 1 jednotka na tip. Pravdepodobnosť, férový kurz a minimálny kurz sa po vytvorení predikcie nemenia. Ak archív nemá dostatok predchádzajúcich zápasov danej ligy, model nevytvorí tip.</p></div>
-    <div style="display:flex;justify-content:flex-end;margin:8px 0 16px"><button id="hockey-prematch-refresh" type="button" class="basketball-view-tab">↻ AKTUALIZOVAŤ PREMATCH</button></div>
-  `;
-  archivePanel.insertAdjacentElement("afterend", panel);
-  tab.addEventListener("click", () => document.dispatchEvent(new CustomEvent("hockey:view", { detail: "prematch" })));
-
-  const DATA_URL = "https://raw.githubusercontent.com/elcicarito/live-edge-ai-pro./hockey-data-v2/data/hockey-flashscore-predictions.json";
-  const statusEl = panel.querySelector("#hockey-prematch-status");
-  const metricsEl = panel.querySelector("#hockey-prematch-metrics");
-  const fixturesEl = panel.querySelector("#hockey-prematch-fixtures");
-  const backtestEl = panel.querySelector("#hockey-prematch-backtest");
-  const ledgerEl = panel.querySelector("#hockey-prematch-ledger");
-  const refreshButton = panel.querySelector("#hockey-prematch-refresh");
-  const esc = value => String(value ?? "").replace(/[&<>"']/g, ch => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[ch]));
-  const pct = value => Number.isFinite(Number(value)) ? Number(value).toFixed(1) + "%" : "—";
-  const odds = value => Number.isFinite(Number(value)) ? Number(value).toFixed(2) : "—";
-  const date = value => value ? new Date(value).toLocaleString("sk-SK", { dateStyle:"short", timeStyle:"short" }) : "Dátum neznámy";
-  const metric = (value, label) => `<div class="hockey-quality-cell"><b>${esc(value)}</b><span>${esc(label)}</span></div>`;
-
-  function render(data) {
-    const archive = data.archive || {};
-    const summary = data.ledger_summary || {};
-    const rows = data.backtest || [];
-    const predictions = data.predictions || [];
-    const open = predictions.filter(item => item.status === "open");
-    const noHistory = predictions.filter(item => item.status === "insufficient_history");
-    const settled = predictions.filter(item => item.status === "settled");
-    statusEl.textContent = `Zdroj: Flashscore · Model: ${data.model_version || "—"} · Aktualizácia: ${date(data.updated_at)} · Archív: ${archive.finished_confirmed || 0} potvrdených výsledkov`;
-    metricsEl.innerHTML = [
-      metric(archive.finished_confirmed || 0, "Potvrdené zápasy v archíve"),
-      metric(summary.open || 0, "Otvorené predikcie"),
-      metric(summary.settled_fixtures || 0, "Vyhodnotené zápasy"),
-      metric(summary.simulated_roi_pct == null ? "—" : pct(summary.simulated_roi_pct), "Simulované ROI ledgeru")
-    ].join("");
-
-    const candidateFixtures = open.filter(item => (item.markets || []).some(market => market.candidate));
-    fixturesEl.innerHTML = candidateFixtures.length ? candidateFixtures.map(item => {
-      const markets = (item.markets || []).filter(market => market.candidate);
-      return `<article class="hockey-match">
-        <div class="hockey-match-head"><b>🏒 ${esc(item.league_name)}</b><span>${esc(date(item.kickoff))}</span></div>
-        <div style="font-size:14px;font-weight:800;margin:5px 0 9px">${esc(item.fixture_name)}</div>
-        ${markets.map(market => `<div style="display:grid;grid-template-columns:1fr auto;gap:8px;padding:8px 0;border-top:1px solid #293b52">
-          <div><b style="color:#55d8f2">${esc(market.market)}</b><div class="hockey-muted">${pct(market.probability_pct)} · férový kurz ${odds(market.fair_odds)}</div></div>
-          <div style="text-align:right"><small class="hockey-muted">MIN. KURZ</small><b style="display:block;color:#39e6a5;font-size:19px">${odds(market.min_odds)}</b></div>
-        </div>`).join("")}
-        <small class="hockey-muted">Očakávané góly: ${odds(item.expected_total_goals)} · predchádzajúce zápasy ligy: ${item.history?.league_matches ?? "—"}</small>
-      </article>`;
-    }).join("") : `<p class="hockey-meta">${open.length || noHistory.length ? "Zatiaľ nie je žiadny zápas nad prahom modelu 55 %." : "Flashscore zatiaľ neposkytol nadchádzajúce zápasy. Model čaká na budúci rozpis; LIVE zápasy sa spätne nemenia na PREMATCH tipy."}</p>`;
-    if (noHistory.length) fixturesEl.innerHTML += `<p class="hockey-quality-note">${noHistory.length} zápasov čaká na dostatočnú historickú vzorku svojej ligy.</p>`;
-
-    backtestEl.innerHTML = rows.length ? `<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:11px"><thead><tr style="color:#8fa3ba;text-align:left"><th style="padding:8px">TRH</th><th>TIPY</th><th>HIT</th><th>ÚSP.</th><th>ROI*</th><th>ZISK</th></tr></thead><tbody>${rows.map(row => `<tr style="border-top:1px solid #293b52"><td style="padding:9px 8px;font-weight:800">${esc("OVER " + Number(row.line).toFixed(1))}</td><td>${row.bets}</td><td>${row.hits}/${row.misses}</td><td>${pct(row.hit_rate_pct)}</td><td style="font-weight:900;color:${Number(row.roi_pct) >= 0 ? "#39e6a5" : "#ff9b9b"}">${pct(row.roi_pct)}</td><td>${Number(row.profit_units || 0).toFixed(2)} u</td></tr>`).join("")}</tbody></table></div><p class="hockey-quality-note">Walk-forward test: ${rows[0]?.eligible || 0} zápasov s dostatočnou predchádzajúcou históriou ligy. *Teoretický kurz, nie reálny bookmaker kurz.</p>` : '<p class="hockey-meta">Historický test ešte nie je dostupný.</p>';
-
-    const recent = [...settled].sort((a,b) => Date.parse(b.kickoff || 0) - Date.parse(a.kickoff || 0)).slice(0,20);
-    ledgerEl.innerHTML = recent.length ? recent.map(item => {
-      const results = (item.markets || []).filter(market => market.result);
-      return `<article class="hockey-match"><div class="hockey-match-head"><b>${esc(item.league_name)}</b><span>${esc(date(item.kickoff))}</span></div><b>${esc(item.fixture_name)}</b><div class="hockey-muted">Regulačný výsledok: ${esc(item.regulation_total_goals)} gólov</div><div style="margin-top:7px">${results.map(market => `<span style="display:inline-block;margin:3px 6px 0 0;padding:5px 7px;border-radius:6px;background:#0d1827;font-size:10px">${esc(market.market)} · <b style="color:${market.result === "HIT" ? "#39e6a5" : "#ff9b9b"}">${esc(market.result)}</b> · ${Number(market.profit_units).toFixed(2)} u</span>`).join("")}</div></article>`;
-    }).join("") : '<p class="hockey-meta">Po prvých predikciách sa tu zobrazí nemenná história a vyhodnotenie.</p>';
-  }
-
-  async function load() {
-    refreshButton.disabled = true;
-    refreshButton.textContent = "NAČÍTAVAM…";
-    try {
-      const response = await fetch(DATA_URL + "?t=" + Date.now(), { cache:"no-store" });
-      if (!response.ok) throw new Error("PREMATCH dáta ešte neboli publikované na vetve hockey-data-v2.");
-      render(await response.json());
-    } catch (error) {
-      statusEl.textContent = error.message;
-      metricsEl.innerHTML = "";
-      fixturesEl.innerHTML = '<p class="hockey-meta">Predikcie sa zobrazia po prvom úspešnom spustení zberača a predzápasového modelu.</p>';
-      backtestEl.innerHTML = '<p class="hockey-meta">Čakám na výsledok historického walk-forward testu.</p>';
-    } finally {
-      refreshButton.disabled = false;
-      refreshButton.textContent = "↻ AKTUALIZOVAŤ PREMATCH";
-    }
-  }
-  refreshButton.addEventListener("click", load);
-  load();
-  setInterval(() => { if (panel.style.display !== "none") load(); }, 60000);
+  const root=document.getElementById("hockey-view");
+  if(!root||document.getElementById("hockey-prematch-panel"))return;
+  const switcher=root.querySelector(".hockey-switch"),archivePanel=document.getElementById("hockey-archive-panel");
+  if(!switcher||!archivePanel)return;
+  const tab=document.createElement("button");tab.id="hockey-prematch-tab";tab.className="basketball-view-tab";tab.type="button";tab.setAttribute("aria-pressed","false");tab.textContent="🎯 PREMATCH AI";switcher.appendChild(tab);
+  const panel=document.createElement("section");panel.id="hockey-prematch-panel";panel.style.display="none";
+  panel.innerHTML=`
+    <div class="card hockey-panel"><div class="hockey-section-heading"><div><span>HOCKEY INTELLIGENCE · PREMATCH ONLY</span><h3>AI HOCKEY PREMATCH</h3></div><b class="hockey-section-icon">🎯</b></div>
+    <p class="hockey-meta">Chronologický walk-forward model. Každý zápas sa odhaduje iba z predchádzajúcich výsledkov. Vyhodnotenie je iba po 60 minútach, bez predĺženia a nájazdov.</p>
+    <div id="hockey-prematch-status" class="hockey-meta">Načítavam historický audit…</div><div id="hockey-prematch-metrics" class="hockey-quality-grid" style="margin-top:10px"></div></div>
+    <div class="card hockey-panel"><div class="hockey-section-heading"><div><span>WALK-FORWARD VALIDATION</span><h3>Výkonnosť podľa hranice</h3></div></div><div id="hockey-prematch-backtest"></div>
+    <p class="hockey-quality-note">ROI je simulované pri 1 jednotke a teoretickom minimálnom kurze = férový kurz × 1,05. Nejde o skutočné historické bookmaker kurzy.</p></div>
+    <div class="card hockey-panel"><div class="hockey-section-heading"><div><span>HISTORICAL PREDICTIONS</span><h3>Odhad pri každom zápase</h3></div></div>
+    <div class="hockey-pm-filters"><select id="hockey-pm-league"><option value="">Všetky ligy</option></select><select id="hockey-pm-line"><option value="all">Všetky hranice</option><option value="4.5">OVER 4.5</option><option value="5.5">OVER 5.5</option><option value="6.5">OVER 6.5</option></select><input id="hockey-pm-search" type="search" placeholder="Hľadať zápas alebo tím"></div>
+    <p id="hockey-pm-count" class="hockey-meta"></p><div id="hockey-prematch-ledger"><p class="hockey-meta">Načítavam predikcie…</p></div></div>
+    <div class="hockey-footnote"><b>MODEL POLICY</b><p>Vklad 1 jednotka na každý tip. Modelové kurzy sú referenčné, nie historické trhové kurzy. Zápasy bez dostatočnej histórie ligy sa vynechávajú.</p></div>
+    <div style="display:flex;justify-content:flex-end;margin:8px 0 16px"><button id="hockey-prematch-refresh" type="button" class="basketball-view-tab">↻ AKTUALIZOVAŤ PREMATCH</button></div>`;
+  archivePanel.insertAdjacentElement("afterend",panel);
+  tab.addEventListener("click",()=>document.dispatchEvent(new CustomEvent("hockey:view",{detail:"prematch"})));
+  const style=document.createElement("style");style.textContent=`.hockey-pm-filters{display:grid;grid-template-columns:1fr 1fr 1.5fr;gap:8px;margin:10px 0}.hockey-pm-filters select,.hockey-pm-filters input{min-width:0;width:100%;background:#0d1928;color:#edf4fc;border:1px solid #334a63;border-radius:8px;padding:10px;font-size:12px}.hockey-pm-row{border:1px solid #293d54;background:#0d1928;border-radius:10px;padding:11px;margin:8px 0}.hockey-pm-rowhead{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12px}.hockey-pm-markets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:9px}.hockey-pm-market{background:#142338;border:1px solid #2c435d;border-radius:8px;padding:8px}.hockey-pm-market b{font-size:11px;display:block}.hockey-pm-market strong{display:block;color:#39e6a5;font-size:13px;margin:5px 0}.hockey-pm-market small{display:block;font-size:10px;line-height:1.5;color:#9eb0c4}@media(max-width:560px){.hockey-pm-filters{grid-template-columns:1fr 1fr}.hockey-pm-filters input{grid-column:1/-1}.hockey-pm-markets{gap:5px}.hockey-pm-market{padding:6px}}`;document.head.appendChild(style);
+  const DATA_URL="https://raw.githubusercontent.com/elcicarito/live-edge-ai-pro./hockey-data-v2/data/hockey-flashscore-predictions.json";
+  const status=panel.querySelector("#hockey-prematch-status"),metrics=panel.querySelector("#hockey-prematch-metrics"),backtest=panel.querySelector("#hockey-prematch-backtest"),ledger=panel.querySelector("#hockey-prematch-ledger"),refresh=panel.querySelector("#hockey-prematch-refresh"),league=panel.querySelector("#hockey-pm-league"),line=panel.querySelector("#hockey-pm-line"),search=panel.querySelector("#hockey-pm-search"),count=panel.querySelector("#hockey-pm-count");
+  const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const num=(v,d=2)=>Number.isFinite(Number(v))?Number(v).toFixed(d):"—";
+  let predictions=[];
+  function renderRows(){const q=search.value.trim().toLowerCase(),selected=league.value,selectedLine=line.value;const filtered=predictions.filter(m=>(!selected||m.league_slug===selected)&&(!q||[m.fixture_name,m.home,m.away,m.league_name].join(" ").toLowerCase().includes(q)));count.textContent="Zápasy: "+Math.min(200,filtered.length)+" / "+filtered.length+" · modelové odhady: "+predictions.length;ledger.innerHTML=filtered.slice(0,200).map(m=>{const markets=(m.markets||[]).filter(x=>selectedLine==="all"||String(x.line)===selectedLine);return `<article class="hockey-pm-row"><div class="hockey-pm-rowhead"><b>${esc(m.fixture_name)}</b><small>${esc(m.league_name)} · ${esc(m.date?new Date(m.date).toLocaleDateString("sk-SK"):"")}</small></div><div class="hockey-pm-rowhead" style="margin-top:5px"><small>Odhad: ${num(m.expected_home_goals)} : ${num(m.expected_away_goals)} · spolu ${num(m.expected_total_goals)}</small><b>Výsledok: ${esc(m.regulation_home_goals)} : ${esc(m.regulation_away_goals)}</b></div><div class="hockey-pm-markets">${markets.map(x=>`<div class="hockey-pm-market"><b>OVER ${num(x.line,1)} · ${num(x.probability_pct,1)}%</b><strong>Fair ${num(x.fair_odds)} · Min ${num(x.min_odds)}</strong><small>${x.candidate?"TIP":"bez tipu"} · ${esc(x.result)}</small><small>Výsledok: ${x.profit_units>0?"+":""}${num(x.profit_units)} u</small></div>`).join("")}</div></article>`}).join("")||"<p>Pre filter nie sú zápasy.</p>";}
+  async function load(){refresh.disabled=true;refresh.textContent="NAČÍTAVAM…";try{const response=await fetch(DATA_URL+"?t="+Date.now(),{cache:"no-store"});if(!response.ok)throw new Error("Modelové dáta ešte čakajú na prvé spustenie.");const data=await response.json();predictions=(data.predictions||[]).slice().reverse();status.textContent="Model "+data.model_version+" · Archív "+data.archive.total_rows+" záznamov · Potvrdené výsledky "+data.archive.finished_confirmed+" · Vytvorené odhady "+data.archive.predictions_generated+" · Aktualizované "+new Date(data.updated_at).toLocaleString("sk-SK");metrics.innerHTML=[[""+data.archive.finished_confirmed,"potvrdené zápasy"],[""+predictions.length,"walk-forward odhady"],[""+data.archive.skipped_insufficient_history,"vynechané pre malú vzorku"]].map(x=>`<div class="hockey-quality-cell"><b>${esc(x[0])}</b><span>${esc(x[1])}</span></div>`).join("");backtest.innerHTML='<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:11px"><thead><tr style="text-align:left;color:#91a5bd"><th style="padding:8px">TRH</th><th>TIPY</th><th>HIT</th><th>ÚSP.</th><th>ROI</th><th>ZISK</th></tr></thead><tbody>'+(data.backtest||[]).map(x=>`<tr style="border-top:1px solid #293b52"><td style="padding:9px 8px">${esc("OVER "+num(x.line,1))}</td><td>${x.bets}</td><td>${x.hits}/${x.misses}</td><td>${x.hit_rate_pct==null?"—":num(x.hit_rate_pct,1)+"%"}</td><td style="font-weight:900;color:${Number(x.roi_pct)>=0?"#39e6a5":"#ff9b9b"}">${x.roi_pct==null?"—":num(x.roi_pct,2)+"%"}</td><td>${num(x.profit_units)} u</td></tr>`).join("")+'</tbody></table></div>';const leagues=[...new Map(predictions.map(x=>[x.league_slug,x.league_name])).entries()].sort((a,b)=>a[1].localeCompare(b[1]));league.innerHTML='<option value="">Všetky ligy</option>'+leagues.map(([k,v])=>`<option value="${esc(k)}">${esc(v)}</option>`).join("");renderRows();}catch(e){status.textContent=e.message;ledger.innerHTML="<p class='hockey-meta'>Predikcie sa zobrazia po prvom úspešnom spustení zberača a modelu.</p>";}finally{refresh.disabled=false;refresh.textContent="↻ AKTUALIZOVAŤ PREMATCH";}}
+  league.addEventListener("change",renderRows);line.addEventListener("change",renderRows);search.addEventListener("input",renderRows);refresh.addEventListener("click",load);load();
 })();
