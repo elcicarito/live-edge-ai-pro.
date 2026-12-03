@@ -561,15 +561,13 @@
       }
 
       // Až po zobrazení FT sa načítajú ostatné modely a doplnkové štatistiky.
-      const [modelResult,cornersResult,cardsResult,simulationResult]=await Promise.allSettled([settleWithin(loadModel(),7000,"EDGE model"),settleWithin(loadMarketModel(CORNERS_MODEL,"FORWARD_ONLY_LIVE_CORNERS_UNDER_SHADOW"),7000,"model rohov"),settleWithin(loadMarketModel(CARDS_MODEL,"FORWARD_ONLY_LIVE_CARDS_SHADOW"),7000,"model kariet"),settleWithin(loadStrategy(),7000,"simulátor")]);
+      const [modelResult,cornersResult,cardsResult]=await Promise.allSettled([settleWithin(loadModel(),7000,"EDGE model"),settleWithin(loadMarketModel(CORNERS_MODEL,"FORWARD_ONLY_LIVE_CORNERS_UNDER_SHADOW"),7000,"model rohov"),settleWithin(loadMarketModel(CARDS_MODEL,"FORWARD_ONLY_LIVE_CARDS_SHADOW"),7000,"model kariet")]);
       const model=modelResult.status==="fulfilled"?modelResult.value:null;
       const cornersModel=cornersResult.status==="fulfilled"?cornersResult.value:null;
       const cardsModel=cardsResult.status==="fulfilled"?cardsResult.value:null;
       try{render(feed,ledger,model,lateFtModel,cornersModel,cardsModel,topLedger,false,updateTop);}catch(error){
         if(updateTop&&panel)panel.innerHTML="<div style='display:flex;align-items:center;justify-content:space-between;gap:10px'><div style='font-size:13px;font-weight:900;color:#d7f2ff'>🎯 TOP LIVE PRÍLEŽITOSTI</div><button type='button' data-top-refresh style='flex:0 0 auto;border:1px solid rgba(56,189,248,.55);border-radius:9px;padding:8px 11px;background:rgba(56,189,248,.13);color:#8bdcff;font-size:10px;font-weight:900;cursor:pointer'>↻ AKTUALIZOVAŤ TOP</button></div><div style='padding:10px;color:#f4d28d;font-size:11px'>Doplnenie modulov sa nepodarilo: "+esc(error?.message||"neznáma chyba")+".</div>";
       }
-      if(simulationResult.status==="fulfilled")runStrategySimulation(simulationResult.value);
-      else {const out=$("ai-edge-strategy-results");if(out)out.textContent="Simulátor je momentálne nedostupný: "+(simulationResult.reason?.message||"chyba načítania")+". LIVE výber kandidátov funguje nezávisle.";}
       const warnings=[];
       if(ledgerResult.status!=="fulfilled")warnings.push("história predikcií: "+(ledgerResult.reason?.message||"nedostupná"));
       if(lateFtResult.status!=="fulfilled")warnings.push("model gól do FT: "+(lateFtResult.reason?.message||"nedostupný"));
