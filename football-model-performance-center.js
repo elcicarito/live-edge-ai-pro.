@@ -213,7 +213,6 @@
       warning.style.cssText = "font-size:10px;color:#fbbf24;line-height:1.5;";
       target.appendChild(warning);
     }
-  }
     } finally {
       refreshInFlight = false;
     }
