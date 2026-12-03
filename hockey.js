@@ -18,8 +18,27 @@
   const liveTab = document.getElementById("hockey-live-tab");
   const archiveTab = document.getElementById("hockey-archive-tab");
   let archiveMatches = [];
+  let prematchData = null;
+  const PREMATCH_URL = "https://raw.githubusercontent.com/elcicarito/live-edge-ai-pro./hockey-data-v2/data/hockey-flashscore-predictions.json";
   const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
   const score = value => value === null || value === undefined ? "–" : value;
+  const livePrematch = match => {
+    const slug = String(match.league_slug || "");
+    const leagueStat = (prematchData?.league_backtest || []).find(x => x.league_slug === slug && Number(x.line) === 5.5);
+    const norm = value => teamKey(value);
+    const home = norm(match.home?.name), away = norm(match.away?.name);
+    const candidates = prematchData?.predictions || [];
+    const prediction = candidates.find(p => p.league_slug === slug && norm(p.home) === home && norm(p.away) === away);
+    const market = prediction?.markets?.find(x => Number(x.line) === 5.5);
+    const history = leagueStat && Number(leagueStat.bets) > 0
+      ? `${Number(leagueStat.hit_rate_pct).toFixed(1)}% (${leagueStat.hits}/${leagueStat.bets})`
+      : "Nedostatok dát v tejto lige";
+    if (!market) return `<div class="hockey-live-prematch"><div class="hockey-live-prematch-head"><b>🎯 PREMATCH OVER 5.5</b><span>BEZ ULOŽENEJ PREDIKCIE</span></div><div class="hockey-live-prematch-grid"><div><small>Odhad</small><strong>—</strong></div><div><small>Férový kurz</small><strong>—</strong></div><div><small>Min. kurz</small><strong>—</strong></div><div><small>Úspešnosť ligy</small><strong>${esc(history)}</strong></div></div><small class="hockey-live-prematch-note">Odhad sa nezamieňa s inou ligou ani sa nedopočítava z LIVE skóre.</small></div>`;
+    const pct = Number(market.probability_pct);
+    const fair = Number(market.fair_odds);
+    const min = Number(market.min_odds);
+    return `<div class="hockey-live-prematch"><div class="hockey-live-prematch-head"><b>🎯 PREMATCH OVER 5.5</b><span>UZAMKNUTÝ PREMATCH ODHAD</span></div><div class="hockey-live-prematch-grid"><div><small>Pravdepodobnosť</small><strong>${Number.isFinite(pct) ? pct.toFixed(1)+"%" : "—"}</strong></div><div><small>Férový kurz</small><strong>${Number.isFinite(fair) ? fair.toFixed(2) : "—"}</strong></div><div><small>Min. kurz</small><strong>${Number.isFinite(min) ? min.toFixed(2) : "—"}</strong></div><div><small>Úspešnosť ligy</small><strong>${esc(history)}</strong></div></div><small class="hockey-live-prematch-note">Historická úspešnosť: iba ${esc(match.league_name || slug)} · ${leagueStat?.bets || 0} vyhodnotených tipov · odhad bez LIVE vstupov.</small></div>`;
+  };
   const dateText = value => value ? new Date(value).toLocaleString("sk-SK") : "Dátum neznámy";
   const teamKey = value => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "");
   function mergeSources(...lists) {
@@ -72,6 +91,7 @@
       <div class="hockey-match-head"><b>🏒 ${esc(match.league_name || match.league_slug)} <small>${esc(match.source || "ESPN")}</small></b><span>${esc(state)}${period} ${esc(match.clock || "")}</span></div>
       <div class="hockey-score-row"><div>${esc(match.home?.name)}<br>${esc(match.away?.name)}</div><strong>${esc(score(match.home?.score))}<br>${esc(score(match.away?.score))}</strong></div>
       <div class="hockey-periods"><span>Po tretinách – domáci: ${esc((match.periods?.home || []).join(" · ") || "–")}</span><span>Hostia: ${esc((match.periods?.away || []).join(" · ") || "–")}</span></div>
+      ${archived ? "" : livePrematch(match)}
       <details><summary>Štatistiky zápasu</summary><div class="hockey-stats-grid"><div><b>Domáci</b><br>${stats("home")}</div><div><b>Hostia</b><br>${stats("away")}</div></div></details>
       ${archived ? `<small class="hockey-muted">Dátum: ${esc(dateText(match.date))}</small>` : ""}
     </article>`;
@@ -86,17 +106,19 @@
   applyFilter.addEventListener("click", renderArchive);
   async function load() {
     try {
-      const [currentResponse, archiveResponse, flashCurrentResponse, flashArchiveResponse] = await Promise.all([
+      const [currentResponse, archiveResponse, flashCurrentResponse, flashArchiveResponse, prematchResponse] = await Promise.all([
         fetch(CURRENT_URL + "?t=" + Date.now(), { cache:"no-store" }),
         fetch(ARCHIVE_URL + "?t=" + Date.now(), { cache:"no-store" }),
         fetch(FLASH_CURRENT_URL + "?t=" + Date.now(), { cache:"no-store" }),
-        fetch(FLASH_ARCHIVE_URL + "?t=" + Date.now(), { cache:"no-store" })
+        fetch(FLASH_ARCHIVE_URL + "?t=" + Date.now(), { cache:"no-store" }),
+        fetch(PREMATCH_URL + "?t=" + Date.now(), { cache:"no-store" }).catch(() => null)
       ]);
       if (!currentResponse.ok && !flashCurrentResponse.ok) throw new Error("LIVE hokejové dáta ešte nie sú publikované.");
       const current = currentResponse.ok ? await currentResponse.json() : { matches:[], collected_at:null };
       const archive = archiveResponse.ok ? await archiveResponse.json() : { matches:[] };
       const flashCurrent = flashCurrentResponse.ok ? await flashCurrentResponse.json() : { matches:[], collected_at:null };
       const flashArchive = flashArchiveResponse.ok ? await flashArchiveResponse.json() : { matches:[] };
+      prematchData = prematchResponse?.ok ? await prematchResponse.json() : null;
       const espnArchiveMatches = Array.isArray(archive) ? archive : (archive.matches || []);
       const flashArchiveMatches = Array.isArray(flashArchive) ? flashArchive : (flashArchive.matches || []);
       archiveMatches = mergeSources(espnArchiveMatches, flashArchiveMatches);
