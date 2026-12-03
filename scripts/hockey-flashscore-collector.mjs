@@ -30,6 +30,33 @@ const periodNumber = value => {
 
 const livePayload = await get("/matches/live", { sport: "hockey" });
 const liveRows = allMatches(livePayload);
+
+// Upcoming fixtures are collected separately from LIVE snapshots. Only future
+// start times are kept; this feed is used by the independent PREMATCH model.
+const upcomingResults = await Promise.all([0, 1, 2].map(async day => {
+  try { return await get("/matches", { sport: "hockey", day }); }
+  catch (error) { console.log("HOCKEY FLASHSCORE UPCOMING:", day, error.message); return null; }
+}));
+const upcomingOk = upcomingResults.some(Boolean);
+const upcomingMap = new Map();
+for (const payload of upcomingResults.filter(Boolean)) {
+  for (const row of allMatches(payload)) {
+    const sourceId = String(row.id || "");
+    const homeName = safeName(row.home), awayName = safeName(row.away);
+    const kickoff = row.start_time || row.date || null;
+    if (!sourceId || !homeName || !awayName || !kickoff || Date.parse(kickoff) <= Date.now()) continue;
+    const fixture = {
+      id: `flashscore-${sourceId}`, source: "Flashscore", source_match_id: sourceId,
+      league_slug: String((row.competition?.name || "hockey").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")),
+      league_name: row.competition?.name || "Hokej",
+      name: `${homeName} – ${awayName}`, date: kickoff, status: "scheduled",
+      home: { id: row.home?.id || "", name: homeName },
+      away: { id: row.away?.id || "", name: awayName },
+      collected_at: now
+    };
+    upcomingMap.set(sourceId, fixture);
+  }
+}
 const details = await Promise.all(liveRows.map(async row => {
   const sourceId = String(row.id || "");
   if (!sourceId) return null;
@@ -134,6 +161,12 @@ const current = {
 };
 await fs.mkdir("data", { recursive: true });
 await fs.writeFile(paths.current, JSON.stringify(current, null, 2));
+if (upcomingOk) {
+  const upcomingMatches = [...upcomingMap.values()].sort((a,b) => Date.parse(a.date) - Date.parse(b.date));
+  await fs.writeFile("data/hockey-flashscore-upcoming.json", JSON.stringify({
+    source: "Flashscore", updated_at: now, count: upcomingMatches.length, matches: upcomingMatches
+  }, null, 2));
+}
 const previousArchive = await readJson(paths.archive, { matches: [] });
 const archiveMap = new Map((previousArchive.matches || []).map(match => [String(match.source_match_id || match.id), match]));
 const historyRows = await readLines(paths.history);
