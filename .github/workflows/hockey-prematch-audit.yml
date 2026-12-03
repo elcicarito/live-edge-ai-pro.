@@ -1,0 +1,41 @@
+name: HOCKEY PREMATCH WALK-FORWARD AUDIT
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/hockey-prematch-model.mjs"
+      - ".github/workflows/hockey-prematch-audit.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: live-data-v2-hockey-writer
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout application source
+        uses: actions/checkout@v4
+      - name: Restore latest Flashscore hockey archive
+        run: |
+          git fetch --depth=1 origin hockey-data-v2
+          git checkout origin/hockey-data-v2 -- data/hockey-flashscore-archive.json
+      - name: Run chronological walk-forward model
+        run: node scripts/hockey-prematch-model.mjs
+      - name: Publish model results to hockey data branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/hockey-flashscore-predictions.json
+          if git diff --cached --quiet; then
+            echo "No model output changes."
+            exit 0
+          fi
+          git commit -m "Publish hockey pre-match walk-forward audit"
+          git push origin HEAD:hockey-data-v2
