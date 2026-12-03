@@ -356,6 +356,61 @@ const wf7LeagueBacktest = [...new Set(historicalPredictions.map(row => row.leagu
     return buildShadowStats(rows, slug, rows[0]?.league_name || slug);
   });
 
+// Probability calibration is measured on every historical prediction, not only
+// selected bets. This prevents candidate filtering from hiding over/under-confidence.
+function calibrationStats(rows, line, period = null) {
+  const observations = rows
+    .filter(row => !period || periodFor(row) === period)
+    .map(row => {
+      const market = row.markets.find(item => item.line === line);
+      return market ? {
+        p: Math.max(0.001, Math.min(0.999, Number(market.wf7_probability_pct) / 100)),
+        y: market.result === "HIT" ? 1 : 0
+      } : null;
+    })
+    .filter(item => item && Number.isFinite(item.p));
+  if (!observations.length) return { samples: 0, brier_score: null, log_loss: null, calibration_bins: [] };
+  const brier = mean(observations.map(item => (item.p - item.y) ** 2));
+  const logLoss = mean(observations.map(item => -(item.y * Math.log(item.p) + (1 - item.y) * Math.log(1 - item.p))));
+  const bins = Array.from({ length: 10 }, (_, index) => {
+    const low = index / 10;
+    const high = (index + 1) / 10;
+    const values = observations.filter(item => item.p >= low && (index === 9 ? item.p <= high : item.p < high));
+    return values.length ? {
+      range: (low * 100).toFixed(0) + "-" + (high * 100).toFixed(0) + "%",
+      samples: values.length,
+      mean_predicted_pct: round(mean(values.map(item => item.p)) * 100, 2),
+      observed_hit_pct: round(mean(values.map(item => item.y)) * 100, 2)
+    } : null;
+  }).filter(Boolean);
+  return {
+    samples: observations.length,
+    brier_score: round(brier, 5),
+    log_loss: round(logLoss, 5),
+    calibration_bins: bins
+  };
+}
+const wf7Calibration = LINES.map(line => ({
+  line,
+  all: calibrationStats(historicalPredictions, line),
+  train: calibrationStats(historicalPredictions, line, "train"),
+  validation: calibrationStats(historicalPredictions, line, "validation"),
+  holdout: calibrationStats(historicalPredictions, line, "holdout")
+}));
+const wf7LeagueCalibration = [...new Set(historicalPredictions.map(row => row.league_slug))]
+  .sort().flatMap(slug => {
+    const rows = historicalPredictions.filter(row => row.league_slug === slug);
+    return LINES.map(line => ({
+      league_slug: slug,
+      league_name: rows[0]?.league_name || slug,
+      line,
+      all: calibrationStats(rows, line),
+      train: calibrationStats(rows, line, "train"),
+      validation: calibrationStats(rows, line, "validation"),
+      holdout: calibrationStats(rows, line, "holdout")
+    }));
+  });
+
 const leagueStatsByKey = new Map(leagueBacktest.map(row => [row.league_slug + "::" + row.line, row]));
 const wf7LeagueStatsByKey = new Map(wf7LeagueBacktest.map(row => [row.league_slug + "::" + row.line, row]));
 const validationByLine = new Map(backtest.map(x => [x.line, x]));
@@ -468,7 +523,9 @@ const payload = {
     production_model_unchanged: "WF6",
     approval_rule: "Same league-specific chronological train/validation sample thresholds; holdout is report-only and cannot approve.",
     backtest: wf7Backtest,
-    league_backtest: wf7LeagueBacktest
+    league_backtest: wf7LeagueBacktest,
+    calibration: wf7Calibration,
+    league_calibration: wf7LeagueCalibration
   },
   league_models: [...new Set(archiveRows.map(row => String(row.league_slug || "unknown")))].map(slug => ({
     league_slug: slug,
