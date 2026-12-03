@@ -51,6 +51,28 @@ const mean = values => values.length ? values.reduce((sum, value) => sum + value
 const pct = value => Number((value * 100).toFixed(2));
 const round = (value, digits = 3) => Number(value.toFixed(digits));
 
+// WF7 shadow: Poisson distribution from league-isolated expected home/away goals.
+// This is evaluated beside WF6 and cannot affect production candidates.
+function poissonPmf(k, lambda) {
+  let factorial = 1;
+  for (let i = 2; i <= k; i++) factorial *= i;
+  return Math.exp(-lambda) * Math.pow(lambda, k) / factorial;
+}
+function poissonOverProbability(expectedHome, expectedAway, line) {
+  const lambda = Math.max(0.05, expectedHome + expectedAway);
+  const maxGoals = 20;
+  let underOrEqual = 0;
+  for (let goals = 0; goals <= Math.floor(line); goals++) {
+    // Convolution of independent home and away Poisson goal counts.
+    let probability = 0;
+    for (let homeGoals = 0; homeGoals <= goals; homeGoals++) {
+      probability += poissonPmf(homeGoals, expectedHome) * poissonPmf(goals - homeGoals, expectedAway);
+    }
+    underOrEqual += probability;
+  }
+  return Math.max(0.001, Math.min(0.999, 1 - underOrEqual));
+}
+
 const leagueHistory = new Map();
 const teamHistory = new Map();
 
@@ -88,6 +110,9 @@ function predict(match) {
   const expectedAway = 0.55 * ((awayAttackRaw + homeDefenceRaw) / 2) + 0.45 * leagueTeamGoals;
 
   const markets = LINES.map(line => {
+    const wf7Probability = poissonOverProbability(expectedHome, expectedAway, line);
+    const wf7FairOdds = 1 / wf7Probability;
+    const wf7MinOdds = round(wf7FairOdds * MIN_ODDS_EDGE);
     const leagueProbability = league.filter(total => total > line).length / league.length;
     const teamTotals = [...homeHistory.map(x => x.total), ...awayHistory.map(x => x.total)];
     const teamProbability = teamTotals.length
@@ -106,7 +131,11 @@ function predict(match) {
       candidate: probability > MIN_CANDIDATE_PROBABILITY,
       threshold_passed: probability > MIN_CANDIDATE_PROBABILITY,
       league_probability_pct: pct(leagueProbability),
-      team_probability_pct: pct(teamProbability)
+      team_probability_pct: pct(teamProbability),
+      wf7_probability_pct: pct(wf7Probability),
+      wf7_fair_odds: round(wf7FairOdds),
+      wf7_min_odds: wf7MinOdds,
+      wf7_candidate: wf7Probability > MIN_CANDIDATE_PROBABILITY
     };
   });
 
@@ -281,11 +310,66 @@ const leagueBacktest = [...new Set(historicalPredictions.map(row => row.league_s
       return stats;
     });
   });
+// WF7 shadow backtest: same chronological predictions and flat 1u settlement,
+ // but probabilities come from a Poisson goal distribution. No promotion logic
+ // can read the final holdout segment.
+function buildShadowStats(rows, leagueSlug = null, leagueName = null) {
+  return LINES.map(line => {
+    const stats = {
+      ...(leagueSlug ? { league_slug: leagueSlug, league_name: leagueName } : {}),
+      line, eligible: rows.length, bets: 0, hits: 0, misses: 0, profit_units: 0,
+      train_bets: 0, train_profit: 0, validation_bets: 0, validation_profit: 0,
+      holdout_bets: 0, holdout_profit: 0
+    };
+    for (const row of rows) {
+      const market = row.markets.find(item => item.line === line);
+      if (!market?.wf7_candidate) continue;
+      stats.bets++;
+      const hit = market.result === "HIT";
+      if (hit) stats.hits++; else stats.misses++;
+      stats.profit_units += hit ? market.wf7_min_odds - 1 : -1;
+      const period = periodFor(row);
+      stats[period + "_bets"]++;
+      stats[period + "_profit"] += hit ? market.wf7_min_odds - 1 : -1;
+    }
+    stats.hit_rate_pct = stats.bets ? round(stats.hits / stats.bets * 100, 2) : null;
+    stats.roi_pct = stats.bets ? round(stats.profit_units / stats.bets * 100, 2) : null;
+    for (const period of ["train", "validation", "holdout"]) {
+      const bets = stats[period + "_bets"];
+      stats[period + "_roi_pct"] = bets ? round(stats[period + "_profit"] / bets * 100, 2) : null;
+      delete stats[period + "_profit"];
+    }
+    stats.approved_for_shadow_review =
+      stats.train_bets >= MIN_LEAGUE_TRAIN_BETS &&
+      stats.validation_bets >= MIN_LEAGUE_VALIDATION_BETS &&
+      stats.train_bets + stats.validation_bets >= MIN_LEAGUE_COMBINED_BETS &&
+      stats.train_roi_pct >= MIN_LEAGUE_SPLIT_ROI &&
+      stats.validation_roi_pct >= MIN_LEAGUE_SPLIT_ROI;
+    stats.profit_units = round(stats.profit_units);
+    return stats;
+  });
+}
+const wf7Backtest = buildShadowStats(historicalPredictions);
+const wf7LeagueBacktest = [...new Set(historicalPredictions.map(row => row.league_slug))]
+  .sort().flatMap(slug => {
+    const rows = historicalPredictions.filter(row => row.league_slug === slug);
+    return buildShadowStats(rows, slug, rows[0]?.league_name || slug);
+  });
+
 const leagueStatsByKey = new Map(leagueBacktest.map(row => [row.league_slug + "::" + row.line, row]));
+const wf7LeagueStatsByKey = new Map(wf7LeagueBacktest.map(row => [row.league_slug + "::" + row.line, row]));
 const validationByLine = new Map(backtest.map(x => [x.line, x]));
 for (const row of historicalPredictions) {
   for (const market of row.markets) {
     const stats = validationByLine.get(market.line);
+    const wf7Stats = wf7Backtest.find(item => item.line === market.line);
+    const wf7LeagueStats = wf7LeagueStatsByKey.get(row.league_slug + "::" + market.line);
+    market.wf7_result = market.result;
+    market.wf7_profit_units = market.wf7_candidate
+      ? (market.result === "HIT" ? round(market.wf7_min_odds - 1) : -1) : 0;
+    market.wf7_league_approved_for_shadow_review = Boolean(wf7LeagueStats?.approved_for_shadow_review);
+    market.wf7_league_roi_pct = wf7LeagueStats?.roi_pct ?? null;
+    market.wf7_holdout_roi_pct = wf7Stats?.holdout_roi_pct ?? null;
     market.holdout_roi_pct = stats.holdout_roi_pct;
     market.holdout_bets = stats.holdout_bets;
     market.full_backtest_roi_pct = stats.roi_pct;
@@ -321,6 +405,12 @@ for (const match of upcomingRows) {
       const leagueStats = leagueStatsByKey.get(String(match.league_slug || "unknown") + "::" + market.line);
       return {
         ...market,
+        wf7_shadow_only: true,
+        wf7_approved_for_shadow_review: Boolean(wf7LeagueStatsByKey.get(String(match.league_slug || "unknown") + "::" + market.line)?.approved_for_shadow_review),
+        wf7_league_bets: wf7LeagueStatsByKey.get(String(match.league_slug || "unknown") + "::" + market.line)?.bets ?? 0,
+        wf7_league_train_roi_pct: wf7LeagueStatsByKey.get(String(match.league_slug || "unknown") + "::" + market.line)?.train_roi_pct ?? null,
+        wf7_league_validation_roi_pct: wf7LeagueStatsByKey.get(String(match.league_slug || "unknown") + "::" + market.line)?.validation_roi_pct ?? null,
+        wf7_league_roi_pct: wf7LeagueStatsByKey.get(String(match.league_slug || "unknown") + "::" + market.line)?.roi_pct ?? null,
         threshold_candidate: market.candidate,
         candidate: Boolean(market.candidate && leagueStats?.approved),
         approved: Boolean(leagueStats?.approved),
@@ -372,6 +462,14 @@ const payload = {
   },
   backtest,
   league_backtest: leagueBacktest,
+  wf7_shadow: {
+    model: "Poisson total-goals distribution using league-isolated expected home/away goals",
+    status: "SHADOW_ONLY_NOT_PRODUCTION",
+    production_model_unchanged: "WF6",
+    approval_rule: "Same league-specific chronological train/validation sample thresholds; holdout is report-only and cannot approve.",
+    backtest: wf7Backtest,
+    league_backtest: wf7LeagueBacktest
+  },
   league_models: [...new Set(archiveRows.map(row => String(row.league_slug || "unknown")))].map(slug => ({
     league_slug: slug,
     league_name: archiveRows.find(row => String(row.league_slug || "unknown") === slug)?.league_name || slug,
