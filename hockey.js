@@ -1,6 +1,4 @@
 (() => {
-  const CURRENT_URL = "https://raw.githubusercontent.com/elcicarito/live-edge-ai-pro./hockey-data-v2/data/hockey-current.json";
-  const ARCHIVE_URL = "https://raw.githubusercontent.com/elcicarito/live-edge-ai-pro./hockey-data-v2/data/hockey-archive.json";
   const FLASH_CURRENT_URL = "https://raw.githubusercontent.com/elcicarito/live-edge-ai-pro./hockey-data-v2/data/hockey-flashscore-current.json";
   const FLASH_ARCHIVE_URL = "https://raw.githubusercontent.com/elcicarito/live-edge-ai-pro./hockey-data-v2/data/hockey-flashscore-archive.json";
   const root = document.getElementById("hockey-view");
@@ -50,26 +48,6 @@
   };
   const dateText = value => value ? new Date(value).toLocaleString("sk-SK") : "Dátum neznámy";
   const teamKey = value => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "");
-  function mergeSources(...lists) {
-    const merged = new Map();
-    for (const match of lists.flat()) {
-      const home = teamKey(match.home?.name), away = teamKey(match.away?.name);
-      const key = home && away ? home + "|" + away : String(match.id || "");
-      if (!key) continue;
-      const old = merged.get(key);
-      if (!old) { merged.set(key, match); continue; }
-      const oldTime = Date.parse(old.collected_at || 0) || 0;
-      const newTime = Date.parse(match.collected_at || 0) || 0;
-      const latest = newTime >= oldTime ? match : old;
-      const older = latest === match ? old : match;
-      const stats = { home: { ...(older.stats?.home || {}), ...(latest.stats?.home || {}) }, away: { ...(older.stats?.away || {}), ...(latest.stats?.away || {}) } };
-      merged.set(key, { ...older, ...latest, stats,
-        source: [...new Set([...(String(old.source || "ESPN").split(" + ")), ...(String(match.source || "ESPN").split(" + "))].filter(Boolean))].join(" + "),
-        stats_by_period: latest.stats_by_period?.length ? latest.stats_by_period : (older.stats_by_period || [])
-      });
-    }
-    return [...merged.values()];
-  }
   function selectView(view) {
     const isArchive = view === "archive";
     const isPrematch = view === "prematch";
@@ -97,7 +75,7 @@
       return pairs.length ? pairs.map(([k,v]) => `<span class="hockey-stat"><b>${esc(k)}:</b> ${esc(v)}</span>`).join("") : '<span class="hockey-muted">Štatistiky zatiaľ nie sú dostupné.</span>';
     };
     return `<article class="hockey-match">
-      <div class="hockey-match-head"><b>🏒 ${esc(match.league_name || match.league_slug)} <small>${esc(match.source || "ESPN")}</small></b><span>${esc(state)}${period} ${esc(match.clock || "")}</span></div>
+      <div class="hockey-match-head"><b>🏒 ${esc(match.league_name || match.league_slug)} <small>${esc(match.source || "Flashscore")}</small></b><span>${esc(state)}${period} ${esc(match.clock || "")}</span></div>
       <div class="hockey-score-row"><div>${esc(match.home?.name)}<br>${esc(match.away?.name)}</div><strong>${esc(score(match.home?.score))}<br>${esc(score(match.away?.score))}</strong></div>
       <div class="hockey-periods"><span>Po tretinách – domáci: ${esc((match.periods?.home || []).join(" · ") || "–")}</span><span>Hostia: ${esc((match.periods?.away || []).join(" · ") || "–")}</span></div>
       ${archived ? "" : livePrematch(match)}
@@ -115,50 +93,37 @@
   applyFilter.addEventListener("click", renderArchive);
   async function load() {
     try {
-      const [currentResponse, archiveResponse, flashCurrentResponse, flashArchiveResponse, prematchResponse] = await Promise.all([
-        fetch(CURRENT_URL + "?t=" + Date.now(), { cache:"no-store" }),
-        fetch(ARCHIVE_URL + "?t=" + Date.now(), { cache:"no-store" }),
+      const [flashCurrentResponse, flashArchiveResponse, prematchResponse] = await Promise.all([
         fetch(FLASH_CURRENT_URL + "?t=" + Date.now(), { cache:"no-store" }),
         fetch(FLASH_ARCHIVE_URL + "?t=" + Date.now(), { cache:"no-store" }),
         fetch(PREMATCH_URL + "?t=" + Date.now(), { cache:"no-store" }).catch(() => null)
       ]);
-      if (!currentResponse.ok && !flashCurrentResponse.ok) throw new Error("LIVE hokejové dáta ešte nie sú publikované.");
-      const current = currentResponse.ok ? await currentResponse.json() : { matches:[], collected_at:null };
-      const archive = archiveResponse.ok ? await archiveResponse.json() : { matches:[] };
-      const flashCurrent = flashCurrentResponse.ok ? await flashCurrentResponse.json() : { matches:[], collected_at:null };
-      const flashArchive = flashArchiveResponse.ok ? await flashArchiveResponse.json() : { matches:[] };
+      if (!flashCurrentResponse.ok) throw new Error("Flashscore LIVE hokejové dáta ešte nie sú publikované.");
+      const flashCurrent = await flashCurrentResponse.json();
+      const flashArchive = flashArchiveResponse?.ok ? await flashArchiveResponse.json() : { matches:[] };
       prematchData = prematchResponse?.ok ? await prematchResponse.json() : null;
-      const espnArchiveMatches = Array.isArray(archive) ? archive : (archive.matches || []);
-      const flashArchiveMatches = Array.isArray(flashArchive) ? flashArchive : (flashArchive.matches || []);
-      archiveMatches = mergeSources(espnArchiveMatches, flashArchiveMatches);
+      archiveMatches = Array.isArray(flashArchive) ? flashArchive : (flashArchive.matches || []);
       const leagues = [...new Map(archiveMatches.map(m => [m.league_slug, m.league_name || m.league_slug])).entries()];
       const currentValue = leagueFilter.value;
       leagueFilter.innerHTML = '<option value="">Všetky ligy</option>' + leagues.map(([slug,name]) => `<option value="${esc(slug)}">${esc(name)}</option>`).join("");
       leagueFilter.value = currentValue;
-      const matches = mergeSources(current.matches || [], flashCurrent.matches || []);
-      const latestCollected = [current.collected_at, flashCurrent.collected_at].filter(Boolean).sort().at(-1);
-      const espnCount = (current.matches || []).length, flashCount = (flashCurrent.matches || []).length;
-      liveMeta.textContent = `ESPN + Flashscore · ${matches.length} unikátnych LIVE zápasov (ESPN: ${espnCount}, Flashscore: ${flashCount}) · Zber: ${dateText(latestCollected)}`;
-      liveList.innerHTML = matches.length ? matches.map(m => card(m,false)).join("") : '<p>ESPN ani Flashscore momentálne nevracajú prebiehajúci hokejový zápas.</p>';
+      const matches = flashCurrent.matches || [];
+      liveMeta.textContent = `Flashscore · ${matches.length} LIVE zápasov · Zber: ${dateText(flashCurrent.collected_at)}`;
+      liveList.innerHTML = matches.length ? matches.map(m => card(m,false)).join("") : '<p>Flashscore momentálne nevracia prebiehajúci hokejový zápas.</p>';
       if (dataQuality) {
-        const espnMatches = current.matches || [], flashMatches = flashCurrent.matches || [];
-        const espnStats = espnMatches.filter(m => Object.keys(m.stats?.home || {}).length || Object.keys(m.stats?.away || {}).length).length;
-        const flashStats = flashMatches.filter(m => m.has_statistics && (Object.keys(m.stats?.home || {}).length || Object.keys(m.stats?.away || {}).length)).length;
-        // Model readiness is intentionally Flashscore-only. ESPN remains
-        // visible in the live overview but must never inflate model data counts.
-        const flashPeriods = flashMatches.filter(m => Number.isInteger(Number(m.period)) && Number(m.period) >= 1 && Number(m.period) <= 3).length;
-        const flashClocks = flashMatches.filter(m => String(m.clock || "").trim()).length;
-        const archiveCount = flashArchiveMatches.length;
+        const flashStats = matches.filter(m => m.has_statistics && (Object.keys(m.stats?.home || {}).length || Object.keys(m.stats?.away || {}).length)).length;
+        const flashPeriods = matches.filter(m => Number.isInteger(Number(m.period)) && Number(m.period) >= 1 && Number(m.period) <= 3).length;
+        const flashClocks = matches.filter(m => String(m.clock || "").trim()).length;
         dataQuality.innerHTML = `<div class="hockey-quality-grid">
-          <div class="hockey-quality-cell"><b>${flashStats}</b><span>Flashscore LIVE zápasy so štatistikami<br>ESPN oddelené: ${espnStats}</span></div>
-          <div class="hockey-quality-cell"><b>${flashPeriods}/${flashMatches.length}</b><span>Flashscore zápasy s rozpoznanou tretinou</span></div>
-          <div class="hockey-quality-cell"><b>${flashClocks}/${flashMatches.length}</b><span>Flashscore zápasy s dostupným časom</span></div>
-        </div><div class="hockey-quality-note">Flashscore archív: ${archiveCount} záznamov. Tieto počty merajú dostupnosť dát, nie presnosť predikcie. ESPN je iba oddelený zobrazovací zdroj; do hokejového modelu nevstupuje. AI HOCKEY zostáva v prípravnej fáze.</div>`;
+          <div class="hockey-quality-cell"><b>${flashStats}</b><span>Flashscore LIVE zápasy so štatistikami</span></div>
+          <div class="hockey-quality-cell"><b>${flashPeriods}/${matches.length}</b><span>Flashscore zápasy s rozpoznanou tretinou</span></div>
+          <div class="hockey-quality-cell"><b>${flashClocks}/${matches.length}</b><span>Flashscore zápasy s dostupným časom</span></div>
+        </div><div class="hockey-quality-note">Flashscore archív: ${archiveMatches.length} záznamov. Tieto počty merajú dostupnosť dát, nie presnosť predikcie. Všetky hokejové LIVE aj PREMATCH dáta pochádzajú výhradne z Flashscore.</div>`;
       }
       renderArchive();
     } catch (error) {
       liveMeta.textContent = error.message;
-      liveList.innerHTML = '<p>Čakám na prvý úspešný ESPN zber hokejových dát.</p>';
+      liveList.innerHTML = '<p>Čakám na prvý úspešný Flashscore zber hokejových dát.</p>';
       if (dataQuality) dataQuality.innerHTML = '<p class="hockey-meta">Kontrola dát momentálne nie je dostupná.</p>';
       archiveMeta.textContent = "Archív zatiaľ nie je dostupný.";
     }
