@@ -2,7 +2,13 @@ import fs from "node:fs/promises";
 
 const ARCHIVE = "data/hockey-flashscore-archive.json";
 const UPCOMING = "data/hockey-flashscore-upcoming.json";
+const LIVE_CURRENT = "data/hockey-flashscore-current.json";
 const OUTPUT = "data/hockey-flashscore-predictions.json";
+const readJsonOr = async (path, fallback) => {
+  try { return JSON.parse(await fs.readFile(path, "utf8")); } catch { return fallback; }
+};
+// The previous output is the immutable source for fixtures that have crossed
+// kickoff. Never calculate a new PREMATCH price from a live score.
 const LINES = [4.5, 5.5, 6.5];
 const MIN_LEAGUE_MATCHES = 12;
 const TEAM_WINDOW = 10;
@@ -24,6 +30,9 @@ const MAX_PREDICTIONS = 3000;
 
 const archiveSource = JSON.parse(await fs.readFile(ARCHIVE, "utf8"));
 const upcomingSource = JSON.parse(await fs.readFile(UPCOMING, "utf8"));
+const previousOutput = await readJsonOr(OUTPUT, {});
+const liveCurrentSource = await readJsonOr(LIVE_CURRENT, { matches: [] });
+const previousPredictions = Array.isArray(previousOutput.predictions) ? previousOutput.predictions : [];
 const archiveRows = (Array.isArray(archiveSource) ? archiveSource : archiveSource.matches || [])
   .filter(m => m?.final_result_confirmed === true &&
     Number.isFinite(Number(m.regulation_home_goals)) &&
@@ -487,6 +496,31 @@ for (const match of upcomingRows) {
   });
 }
 
+// Carry forward the exact last pre-kickoff snapshot for matches now LIVE.
+// A live fixture without an earlier saved PREMATCH row is deliberately omitted:
+// creating a forecast after kickoff would introduce score leakage.
+const previousByFixtureId = new Map(previousPredictions.map(row => [String(row.fixture_id || ""), row]));
+const finishedIds = new Set(archiveRows.map(row => String(row.source_match_id || row.id || "")));
+const lockedLivePredictions = (liveCurrentSource.matches || []).flatMap(match => {
+  const fixtureId = String(match.source_match_id || String(match.id || "").replace(/^flashscore-/, ""));
+  if (!fixtureId || finishedIds.has(fixtureId)) return [];
+  const saved = previousByFixtureId.get(fixtureId);
+  if (!saved) return [];
+  return [{
+    ...saved,
+    status: "locked_live",
+    pre_match_locked: true,
+    locked_at: saved.locked_at || saved.created_at,
+    live_status_text: match.status_text || "LIVE",
+    live_period: match.period ?? null,
+    live_clock: match.clock || "",
+    live_score: { home: match.home?.score ?? null, away: match.away?.score ?? null }
+  }];
+});
+const publishedPredictions = [...upcomingPredictions, ...lockedLivePredictions]
+  .filter((row, index, rows) => rows.findIndex(other => String(other.fixture_id) === String(row.fixture_id)) === index)
+  .slice(0, MAX_PREDICTIONS);
+
 const payload = {
   source: "Flashscore",
   updated_at: new Date().toISOString(),
@@ -534,12 +568,14 @@ const payload = {
     markets_approved: leagueBacktest.filter(row => row.league_slug === slug && row.approved).map(row => "OVER " + row.line.toFixed(1))
   })),
   upcoming_count: upcomingRows.length,
-  predictions: upcomingPredictions.slice(0, MAX_PREDICTIONS),
+  live_prediction_count: lockedLivePredictions.length,
+  predictions: publishedPredictions,
   historical_predictions: historicalPredictions.slice(-MAX_PREDICTIONS),
   legacy_predictions: [],
   ledger_summary: {
     historical_predictions: historicalPredictions.length,
-    upcoming_predictions: upcomingPredictions.length
+    upcoming_predictions: upcomingPredictions.length,
+    live_locked_predictions: lockedLivePredictions.length
   }
 };
 
@@ -549,6 +585,8 @@ console.log("HOCKEY PREMATCH WALK-FORWARD", JSON.stringify({
   archive: payload.archive,
   backtest: payload.backtest,
   upcoming_count: payload.upcoming_count,
-  upcoming_predictions: payload.predictions.length,
+  upcoming_predictions: upcomingPredictions.length,
+  live_locked_predictions: lockedLivePredictions.length,
+  published_predictions: payload.predictions.length,
   output: OUTPUT
 }));
