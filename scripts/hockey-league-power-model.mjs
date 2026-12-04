@@ -27,7 +27,7 @@ const archive = (Array.isArray(archiveData) ? archiveData : archiveData.matches 
   num(m.regulation_away_goals) !== null
 );
 const competitions = standingsData.competitions || [];
-const previousPredictions = (previousData.forecasts || previousData.predictions || []).map(p => ({
+const previousPredictions = (previousData.forecasts || previousData.predictions || []).filter(p => p.model === "HOCKEY_LEAGUE_POWER_AI").map(p => ({
   ...p,
   markets:(p.markets||[]).map(({observed_odds,observed_bookmaker,observed_odds_scope,observed_odds_captured_at,ev_pct,actual_odds_candidate,odds_status,...market})=>market),
   regulation_1x2:(({home_observed_odds,draw_observed_odds,away_observed_odds,bookmaker,...one})=>one)(p.regulation_1x2||{})
