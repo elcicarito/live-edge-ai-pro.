@@ -542,10 +542,11 @@ for (const match of upcomingRows) {
     model_version: model ? "HOCKEY_PREMATCH_WF_6_LEAGUE_SPECIFIC" : "HOCKEY_TEAM_STRENGTH_WF8_SHADOW",
     created_at: new Date().toISOString(),
     status: "open",
-    expected_home_goals: model.expected_home_goals,
-    expected_away_goals: model.expected_away_goals,
-    expected_total_goals: model.expected_total_goals,
-    history: model.history,
+    expected_home_goals: model?.expected_home_goals ?? wf8?.expected_home_goals ?? null,
+    expected_away_goals: model?.expected_away_goals ?? wf8?.expected_away_goals ?? null,
+    expected_total_goals: model?.expected_total_goals ?? wf8?.expected_total_goals ?? null,
+    history: model?.history ?? null,
+    wf8_shadow: wf8,
     markets: (model?.markets || []).map(market => {
       const stats = validationByLine.get(market.line);
       const leagueStats = leagueStatsByKey.get(String(match.league_slug || "unknown") + "::" + market.line);
