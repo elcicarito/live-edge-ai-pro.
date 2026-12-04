@@ -225,7 +225,7 @@ const payload={
   odds_policy:"Flashscore odds are captured where a regulation-time market is available. Model-minimum ROI is simulated; actual-odds ROI is calculated separately only for eligible bets with a captured Flashscore price.",
   standings_updated_at:standingsData.updated_at||null,
   competitions_available:competitions.length,
-  forecasts,ledger,backtest,league_backtest:leagueStats,
+  forecasts:ledger,ledger,backtest,league_backtest:leagueStats,
   data_quality:{forecast_count:forecasts.length,ledger_count:ledger.length,
     forecasts_with_standings:forecasts.filter(p=>p.data_ready).length,
     forecasts_with_real_odds:forecasts.filter(p=>(p.markets||[]).some(m=>num(m.observed_odds)!==null)).length}
