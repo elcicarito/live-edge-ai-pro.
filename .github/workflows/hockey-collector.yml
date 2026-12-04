@@ -4,7 +4,6 @@ on:
   push:
     branches: [main]
     paths:
-      - "scripts/hockey-prematch-model.mjs"
       - "scripts/hockey-league-power-model.mjs"
       - "hockey.js"
       - "hockey-prematch.js"
@@ -67,7 +66,6 @@ jobs:
       - name: Validate Flashscore hockey scripts
         run: |
           node --check scripts/hockey-flashscore-collector.mjs
-          node --check scripts/hockey-prematch-model.mjs
           node --check scripts/hockey-league-power-model.mjs
           node --check hockey.js
           node --check hockey-prematch.js
@@ -79,9 +77,6 @@ jobs:
           else
             echo "Flashscore hockey unavailable in this run; keeping the last successful Flashscore snapshot."
           fi
-
-      - name: Train and update Flashscore hockey pre-match predictions
-        run: node scripts/hockey-prematch-model.mjs
 
       - name: Build league standings power forecasts and 60-minute ROI ledger
         run: node scripts/hockey-league-power-model.mjs
@@ -101,5 +96,5 @@ jobs:
             echo "No Flashscore data changes."
             exit 0
           fi
-          git commit -m "Update Flashscore hockey live and pre-match data"
+          git commit -m "Update Flashscore hockey live and League Power data"
           git push origin HEAD:hockey-data-v2
