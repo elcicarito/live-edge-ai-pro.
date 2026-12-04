@@ -44,6 +44,7 @@
     #hockey-view .hockey-live-prematch-grid strong{font-size:15px;color:#54e2b0}
     #hockey-view .hockey-match>details{grid-column:1/-1;margin:0;padding-top:7px}
     #hockey-view .hockey-stats-grid>div{padding:8px;border:1px solid rgba(112,164,205,.12);border-radius:10px;background:rgba(4,14,27,.24)}
+    #hockey-view .hockey-stat-list{list-style:none;padding:0;margin:6px 0 0;display:grid;gap:5px}#hockey-view .hockey-stat-list li{display:flex;justify-content:space-between;gap:8px;color:#a9bfd4;font-size:10px}#hockey-view .hockey-stat-list b{color:#eaf4ff;font-variant-numeric:tabular-nums}
     #hockey-view .hockey-quality-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
     #hockey-view .hockey-quality-cell{aspect-ratio:1.12;display:flex;flex-direction:column;justify-content:center;padding:12px;border-radius:14px;background:linear-gradient(145deg,#17334e,#102238);border-color:#2b4a67}
     #hockey-view .hockey-quality-cell b{font-size:clamp(18px,3vw,24px);color:#65d9ee}
@@ -132,6 +133,12 @@
   liveTab.addEventListener("click", () => selectView("live"));
   archiveTab.addEventListener("click", () => selectView("archive"));
   document.addEventListener("hockey:view", event => selectView(event.detail));
+  function renderStats(match, side) {
+    const values = match?.stats?.[side] || {};
+    const entries = Object.entries(values);
+    if (!entries.length) return '<span class="hockey-muted">Štatistiky zatiaľ nie sú dostupné z Flashscore.</span>';
+    return '<ul class="hockey-stat-list">' + entries.map(([label,value]) => '<li><span>'+esc(label)+'</span><b>'+esc(value)+'</b></li>').join("") + '</ul>';
+  }
   function card(match, archived) {
     const period = match.period ? ` · ${match.period}. tretina` : "";
     const state = archived ? "UKONČENÉ" : (match.status_text || "LIVE");
@@ -141,7 +148,7 @@
       <div class="hockey-periods"><span>Po tretinách – domáci: ${esc((match.periods?.home || []).join(" · ") || "–")}</span><span>Hostia: ${esc((match.periods?.away || []).join(" · ") || "–")}</span></div>
       ${archived ? "" : livePrematch(match)}
       
-      <details><summary>Štatistiky zápasu</summary><div class="hockey-stats-grid"><div><b>Domáci</b><br>${stats("home")}</div><div><b>Hostia</b><br>${stats("away")}</div></div></details>
+      <details><summary>Štatistiky zápasu</summary><div class="hockey-stats-grid"><div><b>Domáci</b><br>${renderStats(match,"home")}</div><div><b>Hostia</b><br>${renderStats(match,"away")}</div></div></details>
       ${archived ? `<small class="hockey-muted">Dátum: ${esc(dateText(match.date))}</small>` : ""}
     </article>`;
   }
@@ -155,13 +162,11 @@
   applyFilter.addEventListener("click", renderArchive);
   async function load() {
     try {
-      const [flashCurrentResponse, flashArchiveResponse] = await Promise.all([
-        fetch(FLASH_CURRENT_URL + "?t=" + Date.now(), { cache:"no-store" }),
-        fetch(FLASH_ARCHIVE_URL + "?t=" + Date.now(), { cache:"no-store" })
-      ]);
+      const flashCurrentResponse = await fetch(FLASH_CURRENT_URL + "?t=" + Date.now(), { cache:"no-store" });
       if (!flashCurrentResponse.ok) throw new Error("Flashscore LIVE hokejové dáta ešte nie sú publikované.");
       const flashCurrent = await flashCurrentResponse.json();
-      const flashArchive = flashArchiveResponse?.ok ? await flashArchiveResponse.json() : { matches:[] };
+      const flashArchiveResponse = await fetch(FLASH_ARCHIVE_URL + "?t=" + Date.now(), { cache:"no-store" }).catch(() => null);
+      const flashArchive = flashArchiveResponse?.ok ? await flashArchiveResponse.json().catch(() => ({matches:[]})) : { matches:[] };
       const powerResponse = await fetch("https://raw.githubusercontent.com/elcicarito/live-edge-ai-pro./hockey-data-v2/data/hockey-league-power.json?t="+Date.now(),{cache:"no-store"}).catch(()=>null);
       leaguePowerData = powerResponse?.ok ? await powerResponse.json() : null;
       archiveMatches = Array.isArray(flashArchive) ? flashArchive : (flashArchive.matches || []);
