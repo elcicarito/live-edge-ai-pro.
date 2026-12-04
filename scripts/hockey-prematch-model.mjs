@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 const ARCHIVE = "data/hockey-flashscore-archive.json";
 const UPCOMING = "data/hockey-flashscore-upcoming.json";
 const LIVE_CURRENT = "data/hockey-flashscore-current.json";
+const STANDINGS = "data/hockey-flashscore-standings.json";
 const OUTPUT = "data/hockey-flashscore-predictions.json";
 const readJsonOr = async (path, fallback) => {
   try { return JSON.parse(await fs.readFile(path, "utf8")); } catch { return fallback; }
@@ -32,6 +33,8 @@ const archiveSource = JSON.parse(await fs.readFile(ARCHIVE, "utf8"));
 const upcomingSource = JSON.parse(await fs.readFile(UPCOMING, "utf8"));
 const previousOutput = await readJsonOr(OUTPUT, {});
 const liveCurrentSource = await readJsonOr(LIVE_CURRENT, { matches: [] });
+const standingsSource = await readJsonOr(STANDINGS, { competitions: [] });
+const standingsCompetitions = Array.isArray(standingsSource.competitions) ? standingsSource.competitions : [];
 const previousPredictions = Array.isArray(previousOutput.predictions) ? previousOutput.predictions : [];
 const archiveRows = (Array.isArray(archiveSource) ? archiveSource : archiveSource.matches || [])
   .filter(m => m?.final_result_confirmed === true &&
@@ -419,6 +422,76 @@ const wf7LeagueCalibration = [...new Set(historicalPredictions.map(row => row.le
       holdout: calibrationStats(rows, line, "holdout")
     }));
   });
+
+// WF8 Team Strength AI is prospective shadow-only. Current standings are never
+// backfilled into historical fixtures; only future fixtures receive WF8 forecasts.
+const standingsKey = value => String(value || "").normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+const numberOrNull = value => { const n = Number(value); return Number.isFinite(n) ? n : null; };
+function findStandingRow(rows, teamName) {
+  const wanted = standingsKey(teamName);
+  return (Array.isArray(rows) ? rows : []).find(row => standingsKey(row?.team?.name || row?.team_name || row?.name) === wanted) || null;
+}
+function standingRate(row, baseline, field, gamesField = "matches_played", priorGames = 5) {
+  const games = numberOrNull(row?.[gamesField]);
+  const goals = numberOrNull(row?.[field]);
+  if (games === null || goals === null || games < 1) return { rate: baseline, games: 0, available: false };
+  return { rate: (goals + baseline * priorGames) / (games + priorGames), games, available: true };
+}
+function buildWf8(match) {
+  const slug = String(match.league_slug || "unknown");
+  const competition = standingsCompetitions.find(item => String(item.league_slug) === slug && (!match.competition_link || item.tournament_link === match.competition_link))
+    || standingsCompetitions.find(item => String(item.league_slug) === slug);
+  if (!competition) return null;
+  const tables = competition.standings_by_type || { overall: competition.standings || [] };
+  const overall = tables.overall || competition.standings || [];
+  const homeTable = tables.home || overall;
+  const awayTable = tables.away || overall;
+  const homeOverall = findStandingRow(overall, match.home?.name);
+  const awayOverall = findStandingRow(overall, match.away?.name);
+  const homeRow = findStandingRow(homeTable, match.home?.name) || homeOverall;
+  const awayRow = findStandingRow(awayTable, match.away?.name) || awayOverall;
+  if (!homeOverall || !awayOverall) return null;
+  const avgRate = (rows, field, fallback) => {
+    const rates = (Array.isArray(rows) ? rows : []).map(row => {
+      const gp = numberOrNull(row?.matches_played), goals = numberOrNull(row?.[field]);
+      return gp > 0 && goals !== null ? goals / gp : null;
+    }).filter(value => value !== null && Number.isFinite(value));
+    return rates.length ? mean(rates) : fallback;
+  };
+  const overallScored = avgRate(overall, "goals_for", 2.8);
+  const overallConceded = avgRate(overall, "goals_against", overallScored);
+  const homeBaseline = avgRate(homeTable, "goals_for", overallScored);
+  const awayBaseline = avgRate(awayTable, "goals_for", overallScored);
+  const homeAttack = standingRate(homeRow, homeBaseline, "goals_for");
+  const homeDefence = standingRate(homeRow, awayBaseline, "goals_against");
+  const awayAttack = standingRate(awayRow, awayBaseline, "goals_for");
+  const awayDefence = standingRate(awayRow, homeBaseline, "goals_against");
+  const expectedHome = Math.max(0.1, Math.min(8, homeAttack.rate * (awayDefence.rate / Math.max(0.2, homeBaseline))));
+  const expectedAway = Math.max(0.1, Math.min(8, awayAttack.rate * (homeDefence.rate / Math.max(0.2, awayBaseline))));
+  const ready = homeAttack.games >= 3 && homeDefence.games >= 3 && awayAttack.games >= 3 && awayDefence.games >= 3;
+  const markets = LINES.map(line => {
+    const probability = poissonOverProbability(expectedHome, expectedAway, line);
+    const fair = 1 / probability;
+    return {
+      market: "OVER " + line.toFixed(1), line,
+      wf8_probability_pct: pct(probability),
+      wf8_fair_odds: round(fair),
+      wf8_min_odds: round(fair * MIN_ODDS_EDGE),
+      wf8_candidate: ready && probability > MIN_CANDIDATE_PROBABILITY,
+      wf8_data_ready: ready
+    };
+  });
+  return {
+    model: "HOCKEY_TEAM_STRENGTH_WF8", status: "SHADOW_ONLY_PROSPECTIVE",
+    standings_captured_at: competition.captured_at || null,
+    standings_season: competition.season || null,
+    expected_home_goals: round(expectedHome), expected_away_goals: round(expectedAway),
+    expected_total_goals: round(expectedHome + expectedAway),
+    home_team: { rank: homeOverall.rank ?? null, games_overall: homeOverall.matches_played ?? 0, games_home: homeAttack.games, goals_for_per_game_home: round(homeAttack.rate), goals_against_per_game_home: round(homeDefence.rate) },
+    away_team: { rank: awayOverall.rank ?? null, games_overall: awayOverall.matches_played ?? 0, games_away: awayAttack.games, goals_for_per_game_away: round(awayAttack.rate), goals_against_per_game_away: round(awayDefence.rate) },
+    data_ready: ready, markets
+  };
+}
 
 const leagueStatsByKey = new Map(leagueBacktest.map(row => [row.league_slug + "::" + row.line, row]));
 const wf7LeagueStatsByKey = new Map(wf7LeagueBacktest.map(row => [row.league_slug + "::" + row.line, row]));
