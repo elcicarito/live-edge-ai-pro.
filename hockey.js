@@ -119,6 +119,8 @@
   function card(match, archived) {
     const period = match.period ? ` · ${match.period}. tretina` : "";
     const state = archived ? "UKONČENÉ" : (match.status_text || "LIVE");
+    const oddsRows=(match.odds?.markets||[]).filter(m=>/(regular|60 min|60 minute|regulation)/i.test(String(m.bet_scope||""))).slice(0,8);
+    const oddsMarkup=oddsRows.length?`<details><summary>Kurzy Flashscore · SK · ${esc(match.odds?.bookmaker_count||0)} bookmakerov · ${esc(match.odds?.captured_at||"")}</summary><div class="hockey-stats-grid">${oddsRows.map(m=>`<div><b>${esc(m.bet_type||"Trh")} · ${esc(m.bet_scope||"")}</b><br>${(m.selections||[]).map(s=>`<span class="hockey-stat">${esc(s.selection)}: <b>${s.value==null?"—":esc(s.value)}</b> ${s.handicap?("("+esc(s.handicap)+")"):""}</span>`).join("")}<small class="hockey-muted">${esc(m.bookmaker?.name||"Bookmaker")}</small></div>`).join("")}</div></details>`:"";
     const stats = (side) => {
       const s = match.stats?.[side] || {};
       const pairs = Object.entries(s).filter(([k,v]) => v !== null && v !== undefined).slice(0,8);
@@ -129,6 +131,7 @@
       <div class="hockey-score-row"><div class="hockey-team-lines"><div><span>DOMÁCI</span><b>${esc(match.home?.name)}</b></div><div><span>HOSTIA</span><b>${esc(match.away?.name)}</b></div></div><strong><span>${esc(score(match.home?.score))}</span><span>${esc(score(match.away?.score))}</span></strong></div>
       <div class="hockey-periods"><span>Po tretinách – domáci: ${esc((match.periods?.home || []).join(" · ") || "–")}</span><span>Hostia: ${esc((match.periods?.away || []).join(" · ") || "–")}</span></div>
       ${archived ? "" : livePrematch(match)}
+      ${archived ? "" : oddsMarkup}
       <details><summary>Štatistiky zápasu</summary><div class="hockey-stats-grid"><div><b>Domáci</b><br>${stats("home")}</div><div><b>Hostia</b><br>${stats("away")}</div></div></details>
       ${archived ? `<small class="hockey-muted">Dátum: ${esc(dateText(match.date))}</small>` : ""}
     </article>`;
