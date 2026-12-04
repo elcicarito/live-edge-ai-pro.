@@ -72,19 +72,26 @@
     const slug = String(match.league_slug || "");
     const home = teamKey(match.home?.name), away = teamKey(match.away?.name);
     const forecasts = leaguePowerData?.forecasts || leaguePowerData?.ledger || [];
-    const forecast = forecasts.find(p =>
-      p.league_slug === slug &&
-      ((match.source_match_id && String(p.fixture_id) === String(match.source_match_id)) ||
-       (teamKey(p.home || "") === home && teamKey(p.away || "") === away))
-    );
+    const matchInfo = forecasts.map(p => {
+      if (p.league_slug !== slug) return null;
+      if (match.source_match_id && String(p.fixture_id) === String(match.source_match_id)) return { forecast:p, reversed:false };
+      const teams = String(p.fixture_name || "").split(/\\s+[–-]\\s+/);
+      const forecastHome = teamKey(teams[0] || p.home || "");
+      const forecastAway = teamKey(teams[1] || p.away || "");
+      if (forecastHome === home && forecastAway === away) return { forecast:p, reversed:false };
+      if (forecastHome === away && forecastAway === home) return { forecast:p, reversed:true };
+      return null;
+    }).find(Boolean);
+    const forecast = matchInfo?.forecast;
+    const reversed = Boolean(matchInfo?.reversed);
     if (!forecast) return `<div class="hockey-live-prematch"><div class="hockey-live-prematch-head"><b>🏒 LEAGUE POWER AI · PREMATCH</b><span>ODHAD NEDOSTUPNÝ</span></div><small class="hockey-live-prematch-note">Pre tento zápas zatiaľ nie je uložený predzápasový výpočet alebo chýbajú údaje v tabuľke Flashscore.</small></div>`;
     const x = forecast.regulation_1x2 || {};
-    const favoriteIsHome = x.favorite === "DOMÁCI";
-    const favoriteIsAway = x.favorite === "HOSTIA";
+    const favoriteIsHome = reversed ? x.favorite === "HOSTIA" : x.favorite === "DOMÁCI";
+    const favoriteIsAway = reversed ? x.favorite === "DOMÁCI" : x.favorite === "HOSTIA";
     const favoriteName = favoriteIsHome ? (match.home?.name || "Domáci") : favoriteIsAway ? (match.away?.name || "Hostia") : "Bez jasného favorita";
-    const favoritePct = favoriteIsHome ? x.home_win_pct : favoriteIsAway ? x.away_win_pct : null;
-    const favoriteFair = favoriteIsHome ? x.home_fair_odds : favoriteIsAway ? x.away_fair_odds : null;
-    const favoriteMin = favoriteIsHome ? x.home_min_odds : favoriteIsAway ? x.away_min_odds : null;
+    const favoritePct = favoriteIsHome ? (reversed ? x.away_win_pct : x.home_win_pct) : favoriteIsAway ? (reversed ? x.home_win_pct : x.away_win_pct) : null;
+    const favoriteFair = favoriteIsHome ? (reversed ? x.away_fair_odds : x.home_fair_odds) : favoriteIsAway ? (reversed ? x.home_fair_odds : x.away_fair_odds) : null;
+    const favoriteMin = favoriteIsHome ? (reversed ? x.away_min_odds : x.home_min_odds) : favoriteIsAway ? (reversed ? x.home_min_odds : x.away_min_odds) : null;
     const over = (forecast.markets || []).find(v => v.side === "OVER" && Number(v.line) === 5.5);
     const fmt = v => Number.isFinite(Number(v)) ? Number(v).toFixed(2) : "—";
     return `<div class="hockey-live-prematch" style="border-color:#47765f"><div class="hockey-live-prematch-head"><b>🏒 LEAGUE POWER AI · PREMATCH</b><span>UZAMKNUTÉ PRED ZÁPASOM</span></div><div class="hockey-live-prematch-grid">
@@ -93,7 +100,7 @@
       <div><small>FÉROVÝ / MIN. KURZ FAVORITA</small><strong>${fmt(favoriteFair)} / ${fmt(favoriteMin)}</strong></div>
       <div><small>OVER 5.5 · PRAVDEPODOBNOSŤ</small><strong>${over ? fmt(over.probability_pct)+"%" : "—"}</strong></div>
       <div><small>FÉROVÝ / MIN. KURZ OVER 5.5</small><strong>${over ? fmt(over.fair_odds)+" / "+fmt(over.min_odds) : "—"}</strong></div>
-      <div><small>OČAKÁVANÉ GÓLY</small><strong>${fmt(forecast.expected_home_goals)} : ${fmt(forecast.expected_away_goals)}</strong></div>
+      <div><small>OČAKÁVANÉ GÓLY</small><strong>${fmt(reversed ? forecast.expected_away_goals : forecast.expected_home_goals)} : ${fmt(reversed ? forecast.expected_home_goals : forecast.expected_away_goals)}</strong></div>
     </div><small class="hockey-live-prematch-note">Predzápasový odhad sa počas LIVE nemení · kurzy počíta výhradne model · favorit a OVER 5.5 sa vyhodnocujú po 60 minútach bez predĺženia a nájazdov.</small></div>`;
   };
   const dateText = value => value ? new Date(value).toLocaleString("sk-SK") : "Dátum neznámy";
