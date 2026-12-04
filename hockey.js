@@ -17,7 +17,7 @@
   const archiveTab = document.getElementById("hockey-archive-tab");
   let archiveMatches = [];
   const prematchStyle = document.createElement("style");
-  prematchStyle.textContent = `#hockey-view .hockey-live-prematch{margin:9px 0;padding:10px;border:1px solid #31516a;border-radius:10px;background:linear-gradient(135deg,#102b36,#102033)}#hockey-view .hockey-live-prematch-head{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;color:#7dd3fc;font-size:10px;margin-bottom:8px}#hockey-view .hockey-live-prematch-head span{color:#9fb4c9;font-size:9px}#hockey-view .hockey-live-prematch-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}#hockey-view .hockey-live-prematch-grid>div{min-width:0;padding:7px;background:#142b40;border-radius:7px}#hockey-view .hockey-live-prematch-grid small{display:block;color:#9eb2c7;font-size:9px}#hockey-view .hockey-live-prematch-grid strong{display:block;margin-top:4px;color:#67e8b5;font-size:13px;overflow-wrap:anywhere}#hockey-view .hockey-live-prematch-note{display:block;margin-top:8px;color:#9eb2c7;font-size:9px;line-height:1.4}@media(max-width:420px){#hockey-view .hockey-live-prematch-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}`;
+  prematchStyle.textContent = `#hockey-view .hockey-live-prematch{margin:9px 0;padding:10px;border:1px solid #31516a;border-radius:10px;background:linear-gradient(135deg,#102b36,#102033)}#hockey-view .hockey-live-prematch-head{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;color:#7dd3fc;font-size:10px;margin-bottom:8px}#hockey-view .hockey-live-prematch-head span{color:#9fb4c9;font-size:9px}#hockey-view .hockey-live-prematch-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}#hockey-view .hockey-live-prematch-grid>div{min-width:0;padding:7px;background:#142b40;border-radius:7px}#hockey-view .hockey-live-prematch-grid small{display:block;color:#9eb2c7;font-size:9px}#hockey-view .hockey-live-prematch-grid strong{display:block;margin-top:4px;color:#67e8b5;font-size:13px;overflow-wrap:anywhere}#hockey-view .hockey-live-prematch-note{display:block;margin-top:8px;color:#9eb2c7;font-size:9px;line-height:1.4}@media(max-width:420px){#hockey-view .hockey-live-prematch-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}`;
   document.head.appendChild(prematchStyle);
 
   // HOKEJ UI v2 – obdĺžnikové zápasové karty a kompaktné štvorcové metriky.
@@ -68,18 +68,33 @@
   let leaguePowerData = null;
   const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
   const score = value => value === null || value === undefined ? "–" : value;
-  const teamKey = value => String(value || "").normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "");
   const livePrematch = match => {
     const slug = String(match.league_slug || "");
     const home = teamKey(match.home?.name), away = teamKey(match.away?.name);
-    const forecast = (leaguePowerData?.forecasts || []).find(p =>
+    const forecasts = leaguePowerData?.forecasts || leaguePowerData?.ledger || [];
+    const forecast = forecasts.find(p =>
       p.league_slug === slug &&
-      (String(p.fixture_id) === String(match.source_match_id || "") ||
+      ((match.source_match_id && String(p.fixture_id) === String(match.source_match_id)) ||
        (teamKey(p.home || "") === home && teamKey(p.away || "") === away))
     );
-    if (!forecast) return "";
-    const over = (forecast.markets || []).find(x => x.side === "OVER" && Number(x.line) === 5.5);
-    return `<div class="hockey-live-prematch" style="border-color:#47765f"><div class="hockey-live-prematch-head"><b>🏒 LEAGUE POWER AI · PREMATCH</b><span>UZAMKNUTÉ PRED ZÁPASOM</span></div><div class="hockey-live-prematch-grid"><div><small>Favorit 60 min.</small><strong>${esc(forecast.regulation_1x2?.favorite || "—")}</strong></div><div><small>Odhad gólov</small><strong>${Number(forecast.expected_home_goals || 0).toFixed(2)} : ${Number(forecast.expected_away_goals || 0).toFixed(2)}</strong></div><div><small>OVER 5.5</small><strong>${over ? Number(over.probability_pct).toFixed(1)+"%" : "—"}</strong></div><div><small>Fair / min. OVER</small><strong>${over ? Number(over.fair_odds).toFixed(2)+" / "+Number(over.min_odds).toFixed(2) : "—"}</strong></div></div><small class="hockey-live-prematch-note">1X2 férový/minimálny kurz sa počíta pre domáce víťazstvo, remízu a víťazstvo hostí · 60 minút bez predĺženia</small></div>`;
+    if (!forecast) return `<div class="hockey-live-prematch"><div class="hockey-live-prematch-head"><b>🏒 LEAGUE POWER AI · PREMATCH</b><span>ODHAD NEDOSTUPNÝ</span></div><small class="hockey-live-prematch-note">Pre tento zápas zatiaľ nie je uložený predzápasový výpočet alebo chýbajú údaje v tabuľke Flashscore.</small></div>`;
+    const x = forecast.regulation_1x2 || {};
+    const favoriteIsHome = x.favorite === "DOMÁCI";
+    const favoriteIsAway = x.favorite === "HOSTIA";
+    const favoriteName = favoriteIsHome ? (match.home?.name || "Domáci") : favoriteIsAway ? (match.away?.name || "Hostia") : "Bez jasného favorita";
+    const favoritePct = favoriteIsHome ? x.home_win_pct : favoriteIsAway ? x.away_win_pct : null;
+    const favoriteFair = favoriteIsHome ? x.home_fair_odds : favoriteIsAway ? x.away_fair_odds : null;
+    const favoriteMin = favoriteIsHome ? x.home_min_odds : favoriteIsAway ? x.away_min_odds : null;
+    const over = (forecast.markets || []).find(v => v.side === "OVER" && Number(v.line) === 5.5);
+    const fmt = v => Number.isFinite(Number(v)) ? Number(v).toFixed(2) : "—";
+    return `<div class="hockey-live-prematch" style="border-color:#47765f"><div class="hockey-live-prematch-head"><b>🏒 LEAGUE POWER AI · PREMATCH</b><span>UZAMKNUTÉ PRED ZÁPASOM</span></div><div class="hockey-live-prematch-grid">
+      <div><small>FAVORIT · 60 MIN.</small><strong>${esc(favoriteName)}</strong></div>
+      <div><small>ŠANCA FAVORITA</small><strong>${favoritePct == null ? "—" : fmt(favoritePct)+"%"}</strong></div>
+      <div><small>FÉROVÝ / MIN. KURZ FAVORITA</small><strong>${fmt(favoriteFair)} / ${fmt(favoriteMin)}</strong></div>
+      <div><small>OVER 5.5 · PRAVDEPODOBNOSŤ</small><strong>${over ? fmt(over.probability_pct)+"%" : "—"}</strong></div>
+      <div><small>FÉROVÝ / MIN. KURZ OVER 5.5</small><strong>${over ? fmt(over.fair_odds)+" / "+fmt(over.min_odds) : "—"}</strong></div>
+      <div><small>OČAKÁVANÉ GÓLY</small><strong>${fmt(forecast.expected_home_goals)} : ${fmt(forecast.expected_away_goals)}</strong></div>
+    </div><small class="hockey-live-prematch-note">Predzápasový odhad sa počas LIVE nemení · kurzy počíta výhradne model · favorit a OVER 5.5 sa vyhodnocujú po 60 minútach bez predĺženia a nájazdov.</small></div>`;
   };
   const dateText = value => value ? new Date(value).toLocaleString("sk-SK") : "Dátum neznámy";
   const teamKey = value => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "");
@@ -162,7 +177,7 @@
   load();
   setInterval(load, 60000);
   const prematchScript = document.createElement("script");
-  prematchScript.src = "./hockey-prematch.js?v=13";
+  prematchScript.src = "./hockey-prematch.js?v=14";
   prematchScript.async = true;
   document.head.appendChild(prematchScript);
 })();
