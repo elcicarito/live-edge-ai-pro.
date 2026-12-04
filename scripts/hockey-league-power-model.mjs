@@ -27,7 +27,11 @@ const archive = (Array.isArray(archiveData) ? archiveData : archiveData.matches 
   num(m.regulation_away_goals) !== null
 );
 const competitions = standingsData.competitions || [];
-const previousPredictions = previousData.forecasts || previousData.predictions || [];
+const previousPredictions = (previousData.forecasts || previousData.predictions || []).map(p => ({
+  ...p,
+  markets:(p.markets||[]).map(({observed_odds,observed_bookmaker,observed_odds_scope,observed_odds_captured_at,ev_pct,actual_odds_candidate,odds_status,...market})=>market),
+  regulation_1x2:(({home_observed_odds,draw_observed_odds,away_observed_odds,bookmaker,...one})=>one)(p.regulation_1x2||{})
+}));
 const oldLedger = previousData.ledger || [];
 
 function findTeam(rows, team) {
@@ -61,37 +65,6 @@ function overProb(homeLambda, awayLambda, line) {
   }
   return Math.max(.001,Math.min(.999,1-under));
 }
-function flashscorePrice(fixture, side, line) {
-  const markets=fixture.odds?.markets || [];
-  const matches=[];
-  for(const market of markets){
-    const type=norm(market.bet_type), scope=norm(market.bet_scope);
-    if(!/(over under|total|goals)/.test(type)) continue;
-    if(!/(regular|60 min|60 minute|regulation)/.test(scope)) continue;
-    for(const selection of market.selections || []){
-      const pick=norm(selection.selection), handicap=num(selection.handicap), value=num(selection.value);
-      if(pick===norm(side) && handicap!==null && Math.abs(handicap-line)<0.001 && value!==null && value>1 && selection.is_active!==false){
-        matches.push({odds:value,bookmaker:market.bookmaker?.name||null,bet_scope:market.bet_scope});
-      }
-    }
-  }
-  matches.sort((a,b)=>b.odds-a.odds);
-  return matches[0] || null;
-}
-function flashscore1x2(fixture) {
-  const best={home:null,draw:null,away:null};
-  for(const market of fixture.odds?.markets || []){
-    const type=norm(market.bet_type), scope=norm(market.bet_scope);
-    if(!/(1x2|match winner|winner)/.test(type) || !/(regular|60 min|60 minute|regulation)/.test(scope)) continue;
-    for(const selection of market.selections || []){
-      const side=norm(selection.selection), value=num(selection.value);
-      const key=side.includes("home")?"home":side.includes("away")?"away":side.includes("draw")?"draw":null;
-      if(key && value!==null && value>1 && selection.is_active!==false && (!best[key] || value>best[key].odds))
-        best[key]={odds:value,bookmaker:market.bookmaker?.name||null,scope:market.bet_scope};
-    }
-  }
-  return best;
-}
 function makeForecast(fixture) {
   const comp=competitions.find(c => c.league_slug===fixture.league_slug &&
     (!fixture.competition_link || c.tournament_link===fixture.competition_link)) ||
@@ -116,26 +89,16 @@ function makeForecast(fixture) {
   const expAway=Math.max(.15,Math.min(8,.50*awayGF+.30*homeGA+.20*awayBase));
   const probs=scoreProbabilities(expHome,expAway);
   const favorite=probs.home>probs.away ? "DOMÁCI" : probs.away>probs.home ? "HOSTIA" : "VYROVNANÉ";
-  const winnerOdds=flashscore1x2(fixture);
   const markets=[];
   for(const line of LINES){
     const over=overProb(expHome,expAway,line);
     for(const [side,p] of [["OVER",over],["UNDER",1-over]]){
       const fair=1/p;
-      const observed=flashscorePrice(fixture,side,line);
-      const ev=observed ? (p*observed.odds-1)*100 : null;
       markets.push({
         market:side+" "+line.toFixed(1), side, line,
         probability_pct:round(p*100,2), fair_odds:round(fair,2),
         min_odds:round(fair*MIN_ODDS_FACTOR,2),
-        candidate:p>=.50 && hGP>=MIN_TEAM_GAMES && aGP>=MIN_TEAM_GAMES,
-        observed_odds:observed?.odds ?? null,
-        observed_bookmaker:observed?.bookmaker ?? null,
-        observed_odds_scope:observed?.bet_scope ?? null,
-        observed_odds_captured_at:fixture.odds?.captured_at ?? null,
-        ev_pct:ev===null?null:round(ev,2),
-        actual_odds_candidate:Boolean(observed && p>=.50 && hGP>=MIN_TEAM_GAMES && aGP>=MIN_TEAM_GAMES && observed.odds>=fair*MIN_ODDS_FACTOR),
-        odds_status:observed?"FLASHSCORE_REGULATION_ODDS_CAPTURED":"NO_MATCHING_REGULATION_ODDS"
+        candidate:p>=.50 && hGP>=MIN_TEAM_GAMES && aGP>=MIN_TEAM_GAMES
       });
     }
   }
@@ -150,9 +113,7 @@ function makeForecast(fixture) {
     regulation_1x2:{
       home_win_pct:round(probs.home*100,2),draw_pct:round(probs.draw*100,2),away_win_pct:round(probs.away*100,2),favorite,
       home_fair_odds:round(1/probs.home,2),draw_fair_odds:round(1/probs.draw,2),away_fair_odds:round(1/probs.away,2),
-      home_min_odds:round(1/probs.home*MIN_ODDS_FACTOR,2),draw_min_odds:round(1/probs.draw*MIN_ODDS_FACTOR,2),away_min_odds:round(1/probs.away*MIN_ODDS_FACTOR,2),
-      home_observed_odds:winnerOdds.home?.odds??null,draw_observed_odds:winnerOdds.draw?.odds??null,away_observed_odds:winnerOdds.away?.odds??null,
-      bookmaker:winnerOdds.home?.bookmaker||winnerOdds.away?.bookmaker||winnerOdds.draw?.bookmaker||null
+      home_min_odds:round(1/probs.home*MIN_ODDS_FACTOR,2),draw_min_odds:round(1/probs.draw*MIN_ODDS_FACTOR,2),away_min_odds:round(1/probs.away*MIN_ODDS_FACTOR,2)
     },
     home_team:{rank:rankH,points_per_match:ptsH,games:hGP,goals_for_per_game:round(homeGF,2),goals_against_per_game:round(homeGA,2)},
     away_team:{rank:rankA,points_per_match:ptsA,games:aGP,goals_for_per_game:round(awayGF,2),goals_against_per_game:round(awayGA,2)},
@@ -164,25 +125,8 @@ for(const fixture of upcoming){
   const model=makeForecast(fixture);
   if(!model) continue;
   const existing=forecasts.find(p=>String(p.fixture_id)===String(fixture.source_match_id||fixture.id));
-  // Once saved, keep the exact pre-match estimate and odds snapshot immutable.
-  if(existing) {
-    const refreshedMarkets=(existing.markets||[]).map(oldMarket=>{
-      const fresh=model.markets.find(x=>x.market===oldMarket.market);
-      if(!fresh || fresh.observed_odds===null || fresh.observed_odds===undefined) return oldMarket;
-      return {...oldMarket,observed_odds:fresh.observed_odds,observed_bookmaker:fresh.observed_bookmaker,
-        observed_odds_scope:fresh.observed_odds_scope,observed_odds_captured_at:fresh.observed_odds_captured_at,
-        ev_pct:fresh.ev_pct,actual_odds_candidate:fresh.actual_odds_candidate,odds_status:fresh.odds_status};
-    });
-    const index=forecasts.indexOf(existing);
-    forecasts[index]={...existing,markets:refreshedMarkets,
-      regulation_1x2:{...existing.regulation_1x2,
-        home_observed_odds:model.regulation_1x2.home_observed_odds??existing.regulation_1x2?.home_observed_odds??null,
-        draw_observed_odds:model.regulation_1x2.draw_observed_odds??existing.regulation_1x2?.draw_observed_odds??null,
-        away_observed_odds:model.regulation_1x2.away_observed_odds??existing.regulation_1x2?.away_observed_odds??null,
-        bookmaker:model.regulation_1x2.bookmaker??existing.regulation_1x2?.bookmaker??null},
-      odds_last_updated_at:fixture.odds?.captured_at||existing.odds_last_updated_at||null};
-    continue;
-  }
+  // Lock the first pre-match probability and fair/minimum prices; no bookmaker feed is used.
+  if(existing) continue;
   forecasts.push({
     fixture_id:String(fixture.source_match_id||fixture.id), fixture_name:fixture.name,
     league_slug:fixture.league_slug, league_name:fixture.league_name,
@@ -213,16 +157,10 @@ const backtest=LINES.flatMap(line=>["OVER","UNDER"].map(side=>{
   const all=ledger.flatMap(p=>(p.markets||[]).filter(m=>m.line===line&&m.side===side&&m.candidate&&["HIT","MISS"].includes(m.result)));
   const hits=all.filter(m=>m.result==="HIT").length;
   const profit=all.reduce((s,m)=>s+Number(m.profit_units||0),0);
-  const actual=all.filter(m=>m.actual_odds_candidate && num(m.observed_odds)!==null);
-  const actualHits=actual.filter(m=>m.result==="HIT").length;
-  const actualProfit=actual.reduce((s,m)=>s+(m.result==="HIT"?Number(m.observed_odds)-1:-1),0);
   return {market:side+" "+line.toFixed(1),line,side,bets:all.length,hits,misses:all.length-hits,
     hit_rate_pct:all.length?round(hits/all.length*100,2):null,
     profit_units:round(profit,2),roi_pct:all.length?round(profit/all.length*100,2):null,
-    actual_odds_bets:actual.length,actual_odds_hits:actualHits,
-    actual_odds_profit_units:round(actualProfit,2),
-    actual_odds_roi_pct:actual.length?round(actualProfit/actual.length*100,2):null,
-    status:"SHADOW; MIN-ODDS ROI SIMULATED; ACTUAL-ODDS ROI ONLY WITH CAPTURED PRICE"};
+    status:"SHADOW; MODEL-MINIMUM-ODDS ROI SIMULATED"};
 }));
 const leagueStats=[...new Set(ledger.map(p=>p.league_slug))].sort().flatMap(slug=>
   backtest.map(stat=>{
@@ -239,13 +177,12 @@ const payload={
   model:"HOCKEY_LEAGUE_POWER_AI",status:"SHADOW_ONLY",
   settlement:"60 minutes / regulation only; overtime and shootout goals excluded",
   stake_units:1,minimum_odds_factor:MIN_ODDS_FACTOR,
-  odds_policy:"Flashscore odds are captured where a regulation-time market is available. Model-minimum ROI is simulated; actual-odds ROI is calculated separately only for eligible bets with a captured Flashscore price.",
+  odds_policy:"No bookmaker odds are collected or used. Fair odds are 1/probability; minimum odds are fair odds multiplied by the configured 1.10 edge factor. ROI is simulated at the locked model minimum odds.",
   standings_updated_at:standingsData.updated_at||null,
   competitions_available:competitions.length,
   forecasts:ledger,ledger,backtest,league_backtest:leagueStats,
   data_quality:{forecast_count:forecasts.length,ledger_count:ledger.length,
-    forecasts_with_standings:forecasts.filter(p=>p.data_ready).length,
-    forecasts_with_real_odds:forecasts.filter(p=>(p.markets||[]).some(m=>num(m.observed_odds)!==null)).length}
+    forecasts_with_standings:forecasts.filter(p=>p.data_ready).length}
 };
 await fs.writeFile(FILES.output,JSON.stringify(payload,null,2));
 console.log("HOCKEY LEAGUE POWER AI",JSON.stringify({
