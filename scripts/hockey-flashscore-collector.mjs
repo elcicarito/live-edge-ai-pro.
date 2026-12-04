@@ -196,35 +196,42 @@ const staleTargets = [...competitionTargets.values()]
   .slice(0, 30);
 const standingsResults = await Promise.all(staleTargets.map(async target => {
   try {
-    const payload = await get("/tournaments/standings", { tournament: target.tournament_link, type: "overall" });
-    const rows = Array.isArray(payload.standings) ? payload.standings : [];
-    if (!rows.length) {
+    const tableTypes = ["overall", "home", "away"];
+    const tableResults = await Promise.all(tableTypes.map(async type => {
+      const payload = await get("/tournaments/standings", { tournament: target.tournament_link, type });
+      return { type, payload, rows: Array.isArray(payload.standings) ? payload.standings : [] };
+    }));
+    const overall = tableResults.find(item => item.type === "overall");
+    if (!overall?.rows.length) {
       const key = `${target.league_slug}::${target.tournament_link}`;
       const saved = standingsByLeague.get(key);
-      if (saved) standingsByLeague.set(key, { ...saved, last_attempt_at: now, last_error: "Empty standings response" });
+      if (saved) standingsByLeague.set(key, { ...saved, last_attempt_at: now, last_error: "Empty overall standings response" });
       else standingsByLeague.set(key, {
         league_slug: target.league_slug, league_name: target.league_name,
         tournament_link: target.tournament_link, captured_at: null,
-        last_attempt_at: now, last_error: "Empty standings response",
-        count: 0, standings: []
+        last_attempt_at: now, last_error: "Empty overall standings response",
+        count: 0, standings: [], standings_by_type: {}
       });
       return { target, ok: false, count: 0 };
     }
+    const tables = Object.fromEntries(tableResults.map(item => [item.type, item.rows]));
     standingsByLeague.set(`${target.league_slug}::${target.tournament_link}`, {
       league_slug: target.league_slug,
-      league_name: payload.name || target.league_name,
+      league_name: overall.payload.name || target.league_name,
       tournament_link: target.tournament_link,
-      tournament_id: payload.id || null,
-      stage_id: payload.stage_id || null,
-      season: payload.season || null,
-      table_type: payload.type || "overall",
-      title: payload.title || null,
+      tournament_id: overall.payload.id || null,
+      stage_id: overall.payload.stage_id || null,
+      season: overall.payload.season || null,
+      table_type: "overall+home+away",
+      title: overall.payload.title || null,
       captured_at: now,
       last_attempt_at: now,
-      count: rows.length,
-      standings: rows
+      count: overall.rows.length,
+      standings: overall.rows,
+      standings_by_type: tables,
+      table_counts: Object.fromEntries(tableResults.map(item => [item.type, item.rows.length]))
     });
-    return { target, ok: true, count: rows.length };
+    return { target, ok: true, count: overall.rows.length };
   } catch (error) {
     const key = `${target.league_slug}::${target.tournament_link}`;
     const saved = standingsByLeague.get(key);
