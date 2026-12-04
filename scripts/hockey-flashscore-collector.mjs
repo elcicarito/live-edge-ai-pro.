@@ -173,22 +173,24 @@ if (upcomingOk) {
 // when Flashscore temporarily omits or rejects a standings response.
 const standingsPath = "data/hockey-flashscore-standings.json";
 const previousStandings = await readJson(standingsPath, { source: "Flashscore", competitions: [] });
-const standingsByLeague = new Map((previousStandings.competitions || []).map(item => [String(item.league_slug), item]));
+const standingsByLeague = new Map((previousStandings.competitions || []).map(item => [`${item.league_slug}::${item.tournament_link}`, item]));
 const competitionTargets = new Map();
 for (const fixture of upcomingMap.values()) {
   const link = String(fixture.competition_link || "").trim();
   if (!link) continue;
   const slug = String(fixture.league_slug || "unknown");
-  const current = competitionTargets.get(slug) || { league_slug: slug, league_name: fixture.league_name, tournament_link: link, fixtures: 0 };
+  const targetKey = `${slug}::${link}`;
+  const current = competitionTargets.get(targetKey) || { league_slug: slug, league_name: fixture.league_name, tournament_link: link, fixtures: 0 };
   current.fixtures++;
   if (!current.tournament_link) current.tournament_link = link;
-  competitionTargets.set(slug, current);
+  competitionTargets.set(targetKey, current);
 }
 const staleTargets = [...competitionTargets.values()]
   .filter(item => {
-    const saved = standingsByLeague.get(item.league_slug);
-    return !saved || !Number.isFinite(Date.parse(saved.captured_at || "")) ||
-      Date.now() - Date.parse(saved.captured_at) >= 6 * 60 * 60 * 1000;
+    const saved = standingsByLeague.get(`${item.league_slug}::${item.tournament_link}`);
+    const lastAttempt = saved?.last_attempt_at || saved?.captured_at || "";
+    return !saved || !Number.isFinite(Date.parse(lastAttempt)) ||
+      Date.now() - Date.parse(lastAttempt) >= 6 * 60 * 60 * 1000;
   })
   .sort((a, b) => b.fixtures - a.fixtures)
   .slice(0, 30);
@@ -197,7 +199,7 @@ const standingsResults = await Promise.all(staleTargets.map(async target => {
     const payload = await get("/tournaments/standings", { tournament: target.tournament_link, type: "overall" });
     const rows = Array.isArray(payload.standings) ? payload.standings : [];
     if (!rows.length) return { target, ok: false, count: 0 };
-    standingsByLeague.set(target.league_slug, {
+    standingsByLeague.set(`${target.league_slug}::${target.tournament_link}`, {
       league_slug: target.league_slug,
       league_name: payload.name || target.league_name,
       tournament_link: target.tournament_link,
@@ -207,11 +209,15 @@ const standingsResults = await Promise.all(staleTargets.map(async target => {
       table_type: payload.type || "overall",
       title: payload.title || null,
       captured_at: now,
+      last_attempt_at: now,
       count: rows.length,
       standings: rows
     });
     return { target, ok: true, count: rows.length };
   } catch (error) {
+    const key = `${target.league_slug}::${target.tournament_link}`;
+    const saved = standingsByLeague.get(key);
+    if (saved) standingsByLeague.set(key, { ...saved, last_attempt_at: now, last_error: error.message });
     console.log("HOCKEY FLASHSCORE STANDINGS:", target.league_slug, error.message);
     return { target, ok: false, count: 0 };
   }
