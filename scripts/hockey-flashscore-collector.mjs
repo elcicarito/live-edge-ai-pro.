@@ -49,6 +49,7 @@ for (const payload of upcomingResults.filter(Boolean)) {
       id: `flashscore-${sourceId}`, source: "Flashscore", source_match_id: sourceId,
       league_slug: String((row.competition?.name || "hockey").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")),
       league_name: row.competition?.name || "Hokej",
+      competition_link: row.competition?.link || null,
       name: `${homeName} – ${awayName}`, date: kickoff, status: "scheduled",
       home: { id: row.home?.id || "", name: homeName },
       away: { id: row.away?.id || "", name: awayName },
@@ -167,6 +168,69 @@ if (upcomingOk) {
     source: "Flashscore", updated_at: now, count: upcomingMatches.length, matches: upcomingMatches
   }, null, 2));
 }
+// Capture current Flashscore competition standings independently from match results.
+// Refresh each competition at most every six hours and preserve the last good table
+// when Flashscore temporarily omits or rejects a standings response.
+const standingsPath = "data/hockey-flashscore-standings.json";
+const previousStandings = await readJson(standingsPath, { source: "Flashscore", competitions: [] });
+const standingsByLeague = new Map((previousStandings.competitions || []).map(item => [String(item.league_slug), item]));
+const competitionTargets = new Map();
+for (const fixture of upcomingMap.values()) {
+  const link = String(fixture.competition_link || "").trim();
+  if (!link) continue;
+  const slug = String(fixture.league_slug || "unknown");
+  const current = competitionTargets.get(slug) || { league_slug: slug, league_name: fixture.league_name, tournament_link: link, fixtures: 0 };
+  current.fixtures++;
+  if (!current.tournament_link) current.tournament_link = link;
+  competitionTargets.set(slug, current);
+}
+const staleTargets = [...competitionTargets.values()]
+  .filter(item => {
+    const saved = standingsByLeague.get(item.league_slug);
+    return !saved || !Number.isFinite(Date.parse(saved.captured_at || "")) ||
+      Date.now() - Date.parse(saved.captured_at) >= 6 * 60 * 60 * 1000;
+  })
+  .sort((a, b) => b.fixtures - a.fixtures)
+  .slice(0, 30);
+const standingsResults = await Promise.all(staleTargets.map(async target => {
+  try {
+    const payload = await get("/tournaments/standings", { tournament: target.tournament_link, type: "overall" });
+    const rows = Array.isArray(payload.standings) ? payload.standings : [];
+    if (!rows.length) return { target, ok: false, count: 0 };
+    standingsByLeague.set(target.league_slug, {
+      league_slug: target.league_slug,
+      league_name: payload.name || target.league_name,
+      tournament_link: target.tournament_link,
+      tournament_id: payload.id || null,
+      stage_id: payload.stage_id || null,
+      season: payload.season || null,
+      table_type: payload.type || "overall",
+      title: payload.title || null,
+      captured_at: now,
+      count: rows.length,
+      standings: rows
+    });
+    return { target, ok: true, count: rows.length };
+  } catch (error) {
+    console.log("HOCKEY FLASHSCORE STANDINGS:", target.league_slug, error.message);
+    return { target, ok: false, count: 0 };
+  }
+}));
+const savedStandings = [...standingsByLeague.values()].sort((a, b) => String(a.league_name).localeCompare(String(b.league_name)));
+await fs.writeFile(standingsPath, JSON.stringify({
+  source: "Flashscore",
+  updated_at: now,
+  count: savedStandings.length,
+  refreshed_this_run: standingsResults.filter(item => item.ok).length,
+  competitions: savedStandings
+}, null, 2));
+console.log("FLASHSCORE HOCKEY STANDINGS:", JSON.stringify({
+  competitions_saved: savedStandings.length,
+  refreshed: standingsResults.filter(item => item.ok).length,
+  failed_or_empty: standingsResults.filter(item => !item.ok).length,
+  attempted: staleTargets.length
+}));
+
 const previousArchive = await readJson(paths.archive, { matches: [] });
 const archiveMap = new Map((previousArchive.matches || []).map(match => [String(match.source_match_id || match.id), match]));
 const historyRows = await readLines(paths.history);
