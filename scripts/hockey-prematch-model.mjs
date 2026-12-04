@@ -197,11 +197,10 @@ for (let i = 0; i < archiveRows.length;) {
       regulation_home_goals: match.hg,
       regulation_away_goals: match.ag,
       regulation_total_goals: match.total,
-      expected_home_goals: model?.expected_home_goals ?? wf8?.expected_home_goals ?? null,
-      expected_away_goals: model?.expected_away_goals ?? wf8?.expected_away_goals ?? null,
-      expected_total_goals: model?.expected_total_goals ?? wf8?.expected_total_goals ?? null,
-      history: model?.history ?? null,
-    wf8_shadow: wf8,
+      expected_home_goals: model.expected_home_goals,
+      expected_away_goals: model.expected_away_goals,
+      expected_total_goals: model.expected_total_goals,
+      history: model.history,
       markets
     });
   }
