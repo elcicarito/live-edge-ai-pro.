@@ -27,7 +27,7 @@ jobs:
       - name: Restore latest Flashscore hockey archive
         run: |
           git fetch --depth=1 origin hockey-data-v2
-          git checkout origin/hockey-data-v2 -- data/hockey-flashscore-archive.json data/hockey-flashscore-upcoming.json data/hockey-flashscore-current.json data/hockey-flashscore-standings.json
+          git checkout origin/hockey-data-v2 -- data/hockey-flashscore-archive.json data/hockey-flashscore-upcoming.json data/hockey-flashscore-current.json data/hockey-flashscore-standings.json data/hockey-flashscore-predictions.json
       - name: Validate hockey model and UI scripts
         run: |
           node --check scripts/hockey-prematch-model.mjs
