@@ -193,7 +193,7 @@
   load();
   setInterval(load, 60000);
   const prematchScript = document.createElement("script");
-  prematchScript.src = "./hockey-prematch.js?v=19";
+  prematchScript.src = "./hockey-prematch.js?v=20";
   prematchScript.async = true;
   document.head.appendChild(prematchScript);
 })();
