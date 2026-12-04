@@ -120,7 +120,8 @@ for(const fixture of upcoming){
   if(!model) continue;
   const existing=forecasts.find(p=>String(p.fixture_id)===String(fixture.source_match_id||fixture.id));
   // Once saved, keep the exact pre-match estimate and odds snapshot immutable.
-  if(existing) continue;\n  forecasts.push({
+  if(existing) continue;
+  forecasts.push({
     fixture_id:String(fixture.source_match_id||fixture.id), fixture_name:fixture.name,
     league_slug:fixture.league_slug, league_name:fixture.league_name,
     kickoff:fixture.date, source:"Flashscore", created_at:new Date().toISOString(),
