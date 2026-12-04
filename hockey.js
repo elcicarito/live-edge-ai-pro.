@@ -173,7 +173,7 @@
           <div class="hockey-quality-cell"><b>${flashStats}</b><span>Flashscore LIVE zápasy so štatistikami</span></div>
           <div class="hockey-quality-cell"><b>${flashPeriods}/${matches.length}</b><span>Flashscore zápasy s rozpoznanou tretinou</span></div>
           <div class="hockey-quality-cell"><b>${flashClocks}/${matches.length}</b><span>Flashscore zápasy s dostupným časom</span></div>
-        </div><div class="hockey-quality-note">Flashscore archív: ${archiveMatches.length} záznamov. Tieto počty merajú dostupnosť dát, nie presnosť predikcie. Všetky hokejové LIVE aj PREMATCH dáta pochádzajú výhradne z Flashscore.</div>`;
+        </div><div class="hockey-quality-note">Flashscore archív: ${archiveMatches.length} záznamov · LIVE zápasy s kurzami: ${matches.filter(m=>m.odds?.markets?.length).length}. Tieto počty merajú dostupnosť dát, nie presnosť predikcie. Kurzy sa zobrazia iba pre dostupné 60-minútové trhy. Všetky hokejové LIVE aj PREMATCH dáta pochádzajú výhradne z Flashscore.</div>`;
       }
       renderArchive();
     } catch (error) {
