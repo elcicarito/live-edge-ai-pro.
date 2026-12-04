@@ -65,7 +65,7 @@
   `;
   document.head.appendChild(hockeyVisualStyle);
 
-  let prematchData = null;
+  let prematchData = null;\n  let leaguePowerData = null;
   const PREMATCH_URL = "https://raw.githubusercontent.com/elcicarito/live-edge-ai-pro./hockey-data-v2/data/hockey-flashscore-predictions.json";
   const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
   const score = value => value === null || value === undefined ? "–" : value;
@@ -82,14 +82,18 @@
       return norm(pHome) === home && norm(pAway) === away;
     });
     const market = prediction?.markets?.find(x => Number(x.line) === 5.5);
+    const powerForecast=(leaguePowerData?.forecasts||[]).find(p=>p.league_slug===slug&&(String(p.fixture_id)===String(match.source_match_id||"")||(norm(p.home||"")===home&&norm(p.away||"")===away)));
+    const powerMarket=powerForecast?.markets?.find(x=>x.side==="OVER"&&Number(x.line)===5.5);
+    const powerCard=powerForecast?'<div class="hockey-live-prematch" style="border-color:#47765f"><div class="hockey-live-prematch-head"><b>🏒 LEAGUE POWER AI · PREMATCH</b><span>UZAMKNUTÉ PRED ZÁPASOM</span></div><div class="hockey-live-prematch-grid"><div><small>Favorit 60 min.</small><strong>'+esc(powerForecast.regulation_1x2?.favorite||"—")+'</strong></div><div><small>Odhad gólov</small><strong>'+Number(powerForecast.expected_home_goals||0).toFixed(2)+' : '+Number(powerForecast.expected_away_goals||0).toFixed(2)+'</strong></div><div><small>OVER 5.5</small><strong>'+(powerMarket?Number(powerMarket.probability_pct).toFixed(1)+"%":"—")+'</strong></div><div><small>Férový / min.</small><strong>'+(powerMarket?Number(powerMarket.fair_odds).toFixed(2)+" / "+Number(powerMarket.min_odds).toFixed(2):"—")+'</strong></div></div><small class="hockey-live-prematch-note">60 minút bez predĺženia · skutočný bookmaker kurz: '+(powerMarket?.observed_odds==null?"nedostupný":" "+powerMarket.observed_odds)+'</small></div>':"";
+
     const history = leagueStat && Number(leagueStat.bets) > 0
       ? `${Number(leagueStat.hit_rate_pct).toFixed(1)}% (${leagueStat.hits}/${leagueStat.bets})`
       : "Nedostatok dát v tejto lige";
-    if (!market) return `<div class="hockey-live-prematch"><div class="hockey-live-prematch-head"><b>🎯 PREMATCH OVER 5.5</b><span>BEZ ULOŽENEJ PREDIKCIE</span></div><div class="hockey-live-prematch-grid"><div><small>Odhad</small><strong>—</strong></div><div><small>Férový kurz</small><strong>—</strong></div><div><small>Min. kurz</small><strong>—</strong></div><div><small>Úspešnosť ligy</small><strong>${esc(history)}</strong></div></div><small class="hockey-live-prematch-note">Odhad sa nezamieňa s inou ligou ani sa nedopočítava z LIVE skóre.</small></div>`;
+    if (!market) return `${powerCard}<div class="hockey-live-prematch"><div class="hockey-live-prematch-head"><b>🎯 PREMATCH OVER 5.5</b><span>BEZ ULOŽENEJ PREDIKCIE</span></div><div class="hockey-live-prematch-grid"><div><small>Odhad</small><strong>—</strong></div><div><small>Férový kurz</small><strong>—</strong></div><div><small>Min. kurz</small><strong>—</strong></div><div><small>Úspešnosť ligy</small><strong>${esc(history)}</strong></div></div><small class="hockey-live-prematch-note">Odhad sa nezamieňa s inou ligou ani sa nedopočítava z LIVE skóre.</small></div>`;
     const pct = Number(market.probability_pct);
     const fair = Number(market.fair_odds);
     const min = Number(market.min_odds);
-    return `<div class="hockey-live-prematch"><div class="hockey-live-prematch-head"><b>🎯 PREMATCH OVER 5.5</b><span>UZAMKNUTÝ PREMATCH ODHAD</span></div><div class="hockey-live-prematch-grid"><div><small>Pravdepodobnosť</small><strong>${Number.isFinite(pct) ? pct.toFixed(1)+"%" : "—"}</strong></div><div><small>Férový kurz</small><strong>${Number.isFinite(fair) ? fair.toFixed(2) : "—"}</strong></div><div><small>Min. kurz</small><strong>${Number.isFinite(min) ? min.toFixed(2) : "—"}</strong></div><div><small>Úspešnosť ligy</small><strong>${esc(history)}</strong></div></div><small class="hockey-live-prematch-note">Historická úspešnosť: iba ${esc(match.league_name || slug)} · ${leagueStat?.bets || 0} vyhodnotených tipov · odhad bez LIVE vstupov.</small></div>`;
+    return `${powerCard}<div class="hockey-live-prematch"><div class="hockey-live-prematch-head"><b>🎯 PREMATCH OVER 5.5</b><span>UZAMKNUTÝ PREMATCH ODHAD</span></div><div class="hockey-live-prematch-grid"><div><small>Pravdepodobnosť</small><strong>${Number.isFinite(pct) ? pct.toFixed(1)+"%" : "—"}</strong></div><div><small>Férový kurz</small><strong>${Number.isFinite(fair) ? fair.toFixed(2) : "—"}</strong></div><div><small>Min. kurz</small><strong>${Number.isFinite(min) ? min.toFixed(2) : "—"}</strong></div><div><small>Úspešnosť ligy</small><strong>${esc(history)}</strong></div></div><small class="hockey-live-prematch-note">Historická úspešnosť: iba ${esc(match.league_name || slug)} · ${leagueStat?.bets || 0} vyhodnotených tipov · odhad bez LIVE vstupov.</small></div>`;
   };
   const dateText = value => value ? new Date(value).toLocaleString("sk-SK") : "Dátum neznámy";
   const teamKey = value => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "");
@@ -146,7 +150,7 @@
       if (!flashCurrentResponse.ok) throw new Error("Flashscore LIVE hokejové dáta ešte nie sú publikované.");
       const flashCurrent = await flashCurrentResponse.json();
       const flashArchive = flashArchiveResponse?.ok ? await flashArchiveResponse.json() : { matches:[] };
-      prematchData = prematchResponse?.ok ? await prematchResponse.json() : null;
+      prematchData = prematchResponse?.ok ? await prematchResponse.json() : null;\n      const powerResponse = await fetch("https://raw.githubusercontent.com/elcicarito/live-edge-ai-pro./hockey-data-v2/data/hockey-league-power.json?t="+Date.now(),{cache:"no-store"}).catch(()=>null);\n      leaguePowerData = powerResponse?.ok ? await powerResponse.json() : null;
       archiveMatches = Array.isArray(flashArchive) ? flashArchive : (flashArchive.matches || []);
       const leagues = [...new Map(archiveMatches.map(m => [m.league_slug, m.league_name || m.league_slug])).entries()];
       const currentValue = leagueFilter.value;
