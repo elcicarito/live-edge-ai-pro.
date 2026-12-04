@@ -596,6 +596,39 @@ const publishedPredictions = [...upcomingPredictions, ...lockedLivePredictions]
   .filter((row, index, rows) => rows.findIndex(other => String(other.fixture_id) === String(row.fixture_id)) === index)
   .slice(0, MAX_PREDICTIONS);
 
+// Prospective WF8 ledger. Historical standings are not reconstructed, so this
+// model is scored only on forecasts saved before kickoff from now onward.
+const wf8LedgerByFixture = new Map((previousOutput.wf8_shadow?.ledger || []).map(row => [String(row.fixture_id), row]));
+for (const row of previousPredictions) {
+  if (row?.wf8_shadow?.markets?.length) wf8LedgerByFixture.set(String(row.fixture_id), row);
+}
+for (const row of publishedPredictions) {
+  if (row?.wf8_shadow?.markets?.length) wf8LedgerByFixture.set(String(row.fixture_id), row);
+}
+const wf8Ledger = [...wf8LedgerByFixture.values()].map(row => {
+  const finalMatch = archiveRows.find(match => String(match.source_match_id || match.id || "") === String(row.fixture_id));
+  const markets = (row.wf8_shadow?.markets || []).map(market => {
+    if (!finalMatch) return { ...market, result: "OPEN", profit_units: 0 };
+    const hit = finalMatch.total > market.line;
+    return { ...market, result: hit ? "HIT" : "MISS", profit_units: market.wf8_candidate ? (hit ? round(market.wf8_min_odds - 1) : -1) : 0 };
+  });
+  return { fixture_id: String(row.fixture_id), fixture_name: row.fixture_name, league_slug: row.league_slug,
+    league_name: row.league_name, kickoff: row.kickoff, status: finalMatch ? "settled" : (row.status || "open"),
+    standings_captured_at: row.wf8_shadow?.standings_captured_at || null,
+    expected_home_goals: row.wf8_shadow?.expected_home_goals ?? null,
+    expected_away_goals: row.wf8_shadow?.expected_away_goals ?? null,
+    expected_total_goals: row.wf8_shadow?.expected_total_goals ?? null,
+    regulation_total_goals: finalMatch?.total ?? null, markets };
+}).slice(-MAX_PREDICTIONS);
+const wf8ProspectiveBacktest = LINES.map(line => {
+  const bets = wf8Ledger.flatMap(row => row.markets.filter(market => market.line === line && market.wf8_candidate && ["HIT", "MISS"].includes(market.result)));
+  const hits = bets.filter(market => market.result === "HIT").length;
+  const profit = bets.reduce((sum, market) => sum + Number(market.profit_units || 0), 0);
+  return { line, bets: bets.length, hits, misses: bets.length - hits,
+    hit_rate_pct: bets.length ? round(hits / bets.length * 100, 2) : null,
+    profit_units: round(profit), roi_pct: bets.length ? round(profit / bets.length * 100, 2) : null,
+    status: "PROSPECTIVE_SHADOW_ONLY" };
+});
 const payload = {
   source: "Flashscore",
   updated_at: new Date().toISOString(),
@@ -626,6 +659,17 @@ const payload = {
   },
   backtest,
   league_backtest: leagueBacktest,
+  wf8_shadow: {
+    model: "Flashscore Team Strength AI using overall, home and away standings with shrinkage and Poisson totals",
+    status: "PROSPECTIVE_SHADOW_ONLY_NO_HISTORICAL_STANDINGS",
+    production_model_unchanged: "WF6",
+    standings_source: "Flashscore",
+    standings_updated_at: standingsSource.updated_at || null,
+    competitions_available: standingsCompetitions.length,
+    upcoming_predictions_with_standings: upcomingPredictions.filter(row => row.wf8_shadow?.data_ready).length,
+    prospective_backtest: wf8ProspectiveBacktest,
+    ledger: wf8Ledger
+  },
   wf7_shadow: {
     model: "Poisson total-goals distribution using league-isolated expected home/away goals",
     status: "SHADOW_ONLY_NOT_PRODUCTION",
