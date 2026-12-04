@@ -449,8 +449,16 @@ function buildWf8(match) {
   const awayTable = tables.away || overall;
   const homeOverall = findStandingRow(overall, match.home?.name);
   const awayOverall = findStandingRow(overall, match.away?.name);
-  const homeRow = findStandingRow(homeTable, match.home?.name) || homeOverall;
-  const awayRow = findStandingRow(awayTable, match.away?.name) || awayOverall;
+  const homeSplitRow = findStandingRow(homeTable, match.home?.name);
+  const awaySplitRow = findStandingRow(awayTable, match.away?.name);
+  const homeRow = homeSplitRow || homeOverall;
+  const awayRow = awaySplitRow || awayOverall;
+  const hasHomeAwayTables = Array.isArray(tables.home) && tables.home.length > 0 &&
+    Array.isArray(tables.away) && tables.away.length > 0;
+  const homeGames = numberOrNull(homeSplitRow?.matches_played) || 0;
+  const awayGames = numberOrNull(awaySplitRow?.matches_played) || 0;
+  const recentForm = row => (row?.recent_matches || []).filter(item => !item.is_upcoming && item.result).slice(-5)
+    .map(item => item.result === "win" ? "W" : item.result === "loss" ? "L" : "D").join("");
   if (!homeOverall || !awayOverall) return null;
   const avgRate = (rows, field, fallback) => {
     const rates = (Array.isArray(rows) ? rows : []).map(row => {
@@ -469,7 +477,7 @@ function buildWf8(match) {
   const awayDefence = standingRate(awayRow, homeBaseline, "goals_against");
   const expectedHome = Math.max(0.1, Math.min(8, homeAttack.rate * (awayDefence.rate / Math.max(0.2, homeBaseline))));
   const expectedAway = Math.max(0.1, Math.min(8, awayAttack.rate * (homeDefence.rate / Math.max(0.2, awayBaseline))));
-  const ready = homeAttack.games >= 3 && homeDefence.games >= 3 && awayAttack.games >= 3 && awayDefence.games >= 3;
+  const ready = hasHomeAwayTables && homeGames >= 3 && awayGames >= 3;
   const markets = LINES.map(line => {
     const probability = poissonOverProbability(expectedHome, expectedAway, line);
     const fair = 1 / probability;
@@ -488,8 +496,8 @@ function buildWf8(match) {
     standings_season: competition.season || null,
     expected_home_goals: round(expectedHome), expected_away_goals: round(expectedAway),
     expected_total_goals: round(expectedHome + expectedAway),
-    home_team: { rank: homeOverall.rank ?? null, games_overall: homeOverall.matches_played ?? 0, games_home: homeAttack.games, goals_for_per_game_home: round(homeAttack.rate), goals_against_per_game_home: round(homeDefence.rate) },
-    away_team: { rank: awayOverall.rank ?? null, games_overall: awayOverall.matches_played ?? 0, games_away: awayAttack.games, goals_for_per_game_away: round(awayAttack.rate), goals_against_per_game_away: round(awayDefence.rate) },
+    home_team: { rank: homeOverall.rank ?? null, games_overall: homeOverall.matches_played ?? 0, games_home: homeGames, recent_form: recentForm(homeOverall), goals_for_per_game_home: round(homeAttack.rate), goals_against_per_game_home: round(homeDefence.rate) },
+    away_team: { rank: awayOverall.rank ?? null, games_overall: awayOverall.matches_played ?? 0, games_away: awayGames, recent_form: recentForm(awayOverall), goals_for_per_game_away: round(awayAttack.rate), goals_against_per_game_away: round(awayDefence.rate) },
     data_ready: ready, markets
   };
 }
