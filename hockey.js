@@ -96,9 +96,9 @@
     const under = (forecast.markets || []).find(v => v.side === "UNDER" && Number(v.line) === 5.5);
     const fmt = v => Number.isFinite(Number(v)) ? Number(v).toFixed(2) : "—";
     return `<div class="hockey-live-prematch" style="border-color:#47765f"><div class="hockey-live-prematch-head"><b>🏒 LEAGUE POWER AI · PREMATCH</b><span>UZAMKNUTÉ PRED ZÁPASOM</span></div><div class="hockey-live-prematch-grid">
-      <div><small>FAVORIT · 60 MIN.</small><strong>${esc(favoriteName)}</strong></div>
-      <div><small>ŠANCA FAVORITA</small><strong>${favoritePct == null ? "—" : fmt(favoritePct)+"%"}</strong></div>
-      <div><small>FÉROVÝ / MIN. KURZ FAVORITA</small><strong>${fmt(favoriteFair)} / ${fmt(favoriteMin)}</strong></div>
+      <div><small>FAVORIT ZÁPASU · 60 MIN.</small><strong>${esc(favoriteName)}</strong></div>
+      <div><small>PRAVDEPODOBNOSŤ VÝHRY FAVORITA</small><strong>${favoritePct == null ? "—" : fmt(favoritePct)+"%"}</strong></div>
+      <div><small>KURZ FAVORITA · FÉROVÝ / MINIMÁLNY</small><strong>${fmt(favoriteFair)} / ${fmt(favoriteMin)}</strong></div>
       <div><small>OVER 5.5 · PRAVDEPODOBNOSŤ</small><strong>${over ? fmt(over.probability_pct)+"%" : "—"}</strong></div>
       <div><small>FÉROVÝ / MIN. KURZ OVER 5.5</small><strong>${over ? fmt(over.fair_odds)+" / "+fmt(over.min_odds) : "—"}</strong></div>
       <div><small>UNDER 5.5 · PRAVDEPODOBNOSŤ</small><strong>${under ? fmt(under.probability_pct)+"%" : "—"}</strong></div>
