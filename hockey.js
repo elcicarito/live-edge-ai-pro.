@@ -111,17 +111,23 @@
   function selectView(view) {
     const isArchive = view === "archive";
     const isPrematch = view === "prematch";
+    const isEvaluation = view === "evaluation";
     const prematchPanel = document.getElementById("hockey-prematch-panel");
     const prematchTab = document.getElementById("hockey-prematch-tab");
-    livePanel.style.display = isArchive || isPrematch ? "none" : "block";
+    const evaluationPanel = document.getElementById("hockey-evaluation-panel");
+    const evaluationTab = document.getElementById("hockey-evaluation-tab");
+    livePanel.style.display = isArchive || isPrematch || isEvaluation ? "none" : "block";
     archivePanel.style.display = isArchive ? "block" : "none";
     if (prematchPanel) prematchPanel.style.display = isPrematch ? "block" : "none";
-    liveTab.classList.toggle("active", !isArchive && !isPrematch);
+    if (evaluationPanel) evaluationPanel.style.display = isEvaluation ? "block" : "none";
+    liveTab.classList.toggle("active", !isArchive && !isPrematch && !isEvaluation);
     archiveTab.classList.toggle("active", isArchive);
     if (prematchTab) prematchTab.classList.toggle("active", isPrematch);
-    liveTab.setAttribute("aria-pressed", String(!isArchive && !isPrematch));
+    if (evaluationTab) evaluationTab.classList.toggle("active", isEvaluation);
+    liveTab.setAttribute("aria-pressed", String(!isArchive && !isPrematch && !isEvaluation));
     archiveTab.setAttribute("aria-pressed", String(isArchive));
     if (prematchTab) prematchTab.setAttribute("aria-pressed", String(isPrematch));
+    if (evaluationTab) evaluationTab.setAttribute("aria-pressed", String(isEvaluation));
   }
   liveTab.addEventListener("click", () => selectView("live"));
   archiveTab.addEventListener("click", () => selectView("archive"));
@@ -187,7 +193,7 @@
   load();
   setInterval(load, 60000);
   const prematchScript = document.createElement("script");
-  prematchScript.src = "./hockey-prematch.js?v=16";
+  prematchScript.src = "./hockey-prematch.js?v=17";
   prematchScript.async = true;
   document.head.appendChild(prematchScript);
 })();
