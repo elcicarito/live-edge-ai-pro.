@@ -65,7 +65,8 @@
   `;
   document.head.appendChild(hockeyVisualStyle);
 
-  let prematchData = null;\n  let leaguePowerData = null;
+  let prematchData = null;
+  let leaguePowerData = null;
   const PREMATCH_URL = "https://raw.githubusercontent.com/elcicarito/live-edge-ai-pro./hockey-data-v2/data/hockey-flashscore-predictions.json";
   const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
   const score = value => value === null || value === undefined ? "–" : value;
@@ -150,7 +151,9 @@
       if (!flashCurrentResponse.ok) throw new Error("Flashscore LIVE hokejové dáta ešte nie sú publikované.");
       const flashCurrent = await flashCurrentResponse.json();
       const flashArchive = flashArchiveResponse?.ok ? await flashArchiveResponse.json() : { matches:[] };
-      prematchData = prematchResponse?.ok ? await prematchResponse.json() : null;\n      const powerResponse = await fetch("https://raw.githubusercontent.com/elcicarito/live-edge-ai-pro./hockey-data-v2/data/hockey-league-power.json?t="+Date.now(),{cache:"no-store"}).catch(()=>null);\n      leaguePowerData = powerResponse?.ok ? await powerResponse.json() : null;
+      prematchData = prematchResponse?.ok ? await prematchResponse.json() : null;
+      const powerResponse = await fetch("https://raw.githubusercontent.com/elcicarito/live-edge-ai-pro./hockey-data-v2/data/hockey-league-power.json?t="+Date.now(),{cache:"no-store"}).catch(()=>null);
+      leaguePowerData = powerResponse?.ok ? await powerResponse.json() : null;
       archiveMatches = Array.isArray(flashArchive) ? flashArchive : (flashArchive.matches || []);
       const leagues = [...new Map(archiveMatches.map(m => [m.league_slug, m.league_name || m.league_slug])).entries()];
       const currentValue = leagueFilter.value;
