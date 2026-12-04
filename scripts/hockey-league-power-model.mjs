@@ -78,6 +78,20 @@ function flashscorePrice(fixture, side, line) {
   matches.sort((a,b)=>b.odds-a.odds);
   return matches[0] || null;
 }
+function flashscore1x2(fixture) {
+  const best={home:null,draw:null,away:null};
+  for(const market of fixture.odds?.markets || []){
+    const type=norm(market.bet_type), scope=norm(market.bet_scope);
+    if(!/(1x2|match winner|winner)/.test(type) || !/(regular|60 min|60 minute|regulation)/.test(scope)) continue;
+    for(const selection of market.selections || []){
+      const side=norm(selection.selection), value=num(selection.value);
+      const key=side.includes("home")?"home":side.includes("away")?"away":side.includes("draw")?"draw":null;
+      if(key && value!==null && value>1 && selection.is_active!==false && (!best[key] || value>best[key].odds))
+        best[key]={odds:value,bookmaker:market.bookmaker?.name||null,scope:market.bet_scope};
+    }
+  }
+  return best;
+}
 function makeForecast(fixture) {
   const comp=competitions.find(c => c.league_slug===fixture.league_slug &&
     (!fixture.competition_link || c.tournament_link===fixture.competition_link)) ||
@@ -102,6 +116,7 @@ function makeForecast(fixture) {
   const expAway=Math.max(.15,Math.min(8,.50*awayGF+.30*homeGA+.20*awayBase));
   const probs=scoreProbabilities(expHome,expAway);
   const favorite=probs.home>probs.away ? "DOMÁCI" : probs.away>probs.home ? "HOSTIA" : "VYROVNANÉ";
+  const winnerOdds=flashscore1x2(fixture);
   const markets=[];
   for(const line of LINES){
     const over=overProb(expHome,expAway,line);
@@ -132,7 +147,13 @@ function makeForecast(fixture) {
     standings_type:(tables.home?.length && tables.away?.length)?"OVERALL_HOME_AWAY":"OVERALL_FALLBACK",
     expected_home_goals:round(expHome,2), expected_away_goals:round(expAway,2),
     expected_total_goals:round(expHome+expAway,2),
-    regulation_1x2:{home_win_pct:round(probs.home*100,2),draw_pct:round(probs.draw*100,2),away_win_pct:round(probs.away*100,2),favorite},
+    regulation_1x2:{
+      home_win_pct:round(probs.home*100,2),draw_pct:round(probs.draw*100,2),away_win_pct:round(probs.away*100,2),favorite,
+      home_fair_odds:round(1/probs.home,2),draw_fair_odds:round(1/probs.draw,2),away_fair_odds:round(1/probs.away,2),
+      home_min_odds:round(1/probs.home*MIN_ODDS_FACTOR,2),draw_min_odds:round(1/probs.draw*MIN_ODDS_FACTOR,2),away_min_odds:round(1/probs.away*MIN_ODDS_FACTOR,2),
+      home_observed_odds:winnerOdds.home?.odds??null,draw_observed_odds:winnerOdds.draw?.odds??null,away_observed_odds:winnerOdds.away?.odds??null,
+      bookmaker:winnerOdds.home?.bookmaker||winnerOdds.away?.bookmaker||winnerOdds.draw?.bookmaker||null
+    },
     home_team:{rank:rankH,points_per_match:ptsH,games:hGP,goals_for_per_game:round(homeGF,2),goals_against_per_game:round(homeGA,2)},
     away_team:{rank:rankA,points_per_match:ptsA,games:aGP,goals_for_per_game:round(awayGF,2),goals_against_per_game:round(awayGA,2)},
     data_ready:hGP>=MIN_TEAM_GAMES && aGP>=MIN_TEAM_GAMES, markets
