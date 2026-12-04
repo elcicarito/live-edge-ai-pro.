@@ -100,7 +100,6 @@
       <div><small>ŠANCA FAVORITA</small><strong>${favoritePct == null ? "—" : fmt(favoritePct)+"%"}</strong></div>
       <div><small>FÉROVÝ / MIN. KURZ FAVORITA</small><strong>${fmt(favoriteFair)} / ${fmt(favoriteMin)}</strong></div>
       <div><small>OVER 5.5 · PRAVDEPODOBNOSŤ</small><strong>${over ? fmt(over.probability_pct)+"%" : "—"}</strong></div>
-      <div><small>OVER 5.5 · PRAVDEPODOBNOSŤ</small><strong>${over ? fmt(over.probability_pct)+"%" : "—"}</strong></div>
       <div><small>FÉROVÝ / MIN. KURZ OVER 5.5</small><strong>${over ? fmt(over.fair_odds)+" / "+fmt(over.min_odds) : "—"}</strong></div>
       <div><small>UNDER 5.5 · PRAVDEPODOBNOSŤ</small><strong>${under ? fmt(under.probability_pct)+"%" : "—"}</strong></div>
       <div><small>FÉROVÝ / MIN. KURZ UNDER 5.5</small><strong>${under ? fmt(under.fair_odds)+" / "+fmt(under.min_odds) : "—"}</strong></div>
