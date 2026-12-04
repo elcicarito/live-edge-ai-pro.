@@ -198,7 +198,18 @@ const standingsResults = await Promise.all(staleTargets.map(async target => {
   try {
     const payload = await get("/tournaments/standings", { tournament: target.tournament_link, type: "overall" });
     const rows = Array.isArray(payload.standings) ? payload.standings : [];
-    if (!rows.length) return { target, ok: false, count: 0 };
+    if (!rows.length) {
+      const key = `${target.league_slug}::${target.tournament_link}`;
+      const saved = standingsByLeague.get(key);
+      if (saved) standingsByLeague.set(key, { ...saved, last_attempt_at: now, last_error: "Empty standings response" });
+      else standingsByLeague.set(key, {
+        league_slug: target.league_slug, league_name: target.league_name,
+        tournament_link: target.tournament_link, captured_at: null,
+        last_attempt_at: now, last_error: "Empty standings response",
+        count: 0, standings: []
+      });
+      return { target, ok: false, count: 0 };
+    }
     standingsByLeague.set(`${target.league_slug}::${target.tournament_link}`, {
       league_slug: target.league_slug,
       league_name: payload.name || target.league_name,
