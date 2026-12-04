@@ -79,7 +79,7 @@
     );
     if (!forecast) return "";
     const over = (forecast.markets || []).find(x => x.side === "OVER" && Number(x.line) === 5.5);
-    return `<div class="hockey-live-prematch" style="border-color:#47765f"><div class="hockey-live-prematch-head"><b>🏒 LEAGUE POWER AI · PREMATCH</b><span>UZAMKNUTÉ PRED ZÁPASOM</span></div><div class="hockey-live-prematch-grid"><div><small>Favorit 60 min.</small><strong>${esc(forecast.regulation_1x2?.favorite || "—")}</strong></div><div><small>Odhad gólov</small><strong>${Number(forecast.expected_home_goals || 0).toFixed(2)} : ${Number(forecast.expected_away_goals || 0).toFixed(2)}</strong></div><div><small>OVER 5.5</small><strong>${over ? Number(over.probability_pct).toFixed(1)+"%" : "—"}</strong></div><div><small>Fair / min. OVER</small><strong>${over ? Number(over.fair_odds).toFixed(2)+" / "+Number(over.min_odds).toFixed(2) : "—"}</strong></div></div><small class="hockey-live-prematch-note">1X2 fair/min/kurz: domáci ${forecast.regulation_1x2?.home_fair_odds ?? "—"}/${forecast.regulation_1x2?.home_min_odds ?? "—"}/${forecast.regulation_1x2?.home_observed_odds ?? "—"} · hostia ${forecast.regulation_1x2?.away_fair_odds ?? "—"}/${forecast.regulation_1x2?.away_min_odds ?? "—"}/${forecast.regulation_1x2?.away_observed_odds ?? "—"} · 60 minút bez predĺženia · kurz OVER 5.5: ${over?.observed_odds ?? "—"}</small></div>`;
+    return `<div class="hockey-live-prematch" style="border-color:#47765f"><div class="hockey-live-prematch-head"><b>🏒 LEAGUE POWER AI · PREMATCH</b><span>UZAMKNUTÉ PRED ZÁPASOM</span></div><div class="hockey-live-prematch-grid"><div><small>Favorit 60 min.</small><strong>${esc(forecast.regulation_1x2?.favorite || "—")}</strong></div><div><small>Odhad gólov</small><strong>${Number(forecast.expected_home_goals || 0).toFixed(2)} : ${Number(forecast.expected_away_goals || 0).toFixed(2)}</strong></div><div><small>OVER 5.5</small><strong>${over ? Number(over.probability_pct).toFixed(1)+"%" : "—"}</strong></div><div><small>Fair / min. OVER</small><strong>${over ? Number(over.fair_odds).toFixed(2)+" / "+Number(over.min_odds).toFixed(2) : "—"}</strong></div></div><small class="hockey-live-prematch-note">1X2 férový/minimálny kurz sa počíta pre domáce víťazstvo, remízu a víťazstvo hostí · 60 minút bez predĺženia</small></div>`;
   };
   const dateText = value => value ? new Date(value).toLocaleString("sk-SK") : "Dátum neznámy";
   const teamKey = value => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "");
@@ -104,19 +104,12 @@
   function card(match, archived) {
     const period = match.period ? ` · ${match.period}. tretina` : "";
     const state = archived ? "UKONČENÉ" : (match.status_text || "LIVE");
-    const oddsRows=(match.odds?.markets||[]).filter(m=>/(regular|60 min|60 minute|regulation)/i.test(String(m.bet_scope||""))).slice(0,8);
-    const oddsMarkup=oddsRows.length?`<details><summary>Kurzy Flashscore · SK · ${esc(match.odds?.bookmaker_count||0)} bookmakerov · ${esc(match.odds?.captured_at||"")}</summary><div class="hockey-stats-grid">${oddsRows.map(m=>`<div><b>${esc(m.bet_type||"Trh")} · ${esc(m.bet_scope||"")}</b><br>${(m.selections||[]).map(s=>`<span class="hockey-stat">${esc(s.selection)}: <b>${s.value==null?"—":esc(s.value)}</b> ${s.handicap?("("+esc(s.handicap)+")"):""}</span>`).join("")}<small class="hockey-muted">${esc(m.bookmaker?.name||"Bookmaker")}</small></div>`).join("")}</div></details>`:"";
-    const stats = (side) => {
-      const s = match.stats?.[side] || {};
-      const pairs = Object.entries(s).filter(([k,v]) => v !== null && v !== undefined).slice(0,8);
-      return pairs.length ? pairs.map(([k,v]) => `<span class="hockey-stat"><b>${esc(k)}:</b> ${esc(v)}</span>`).join("") : '<span class="hockey-muted">Štatistiky zatiaľ nie sú dostupné.</span>';
-    };
     return `<article class="hockey-match">
       <div class="hockey-match-head"><b>🏒 ${esc(match.league_name || match.league_slug)} <small>${esc(match.source || "Flashscore")}</small></b><span>${esc(state)}${period} ${esc(match.clock || "")}</span></div>
       <div class="hockey-score-row"><div class="hockey-team-lines"><div><span>DOMÁCI</span><b>${esc(match.home?.name)}</b></div><div><span>HOSTIA</span><b>${esc(match.away?.name)}</b></div></div><strong><span>${esc(score(match.home?.score))}</span><span>${esc(score(match.away?.score))}</span></strong></div>
       <div class="hockey-periods"><span>Po tretinách – domáci: ${esc((match.periods?.home || []).join(" · ") || "–")}</span><span>Hostia: ${esc((match.periods?.away || []).join(" · ") || "–")}</span></div>
       ${archived ? "" : livePrematch(match)}
-      ${archived ? "" : oddsMarkup}
+      
       <details><summary>Štatistiky zápasu</summary><div class="hockey-stats-grid"><div><b>Domáci</b><br>${stats("home")}</div><div><b>Hostia</b><br>${stats("away")}</div></div></details>
       ${archived ? `<small class="hockey-muted">Dátum: ${esc(dateText(match.date))}</small>` : ""}
     </article>`;
@@ -156,7 +149,7 @@
           <div class="hockey-quality-cell"><b>${flashStats}</b><span>Flashscore LIVE zápasy so štatistikami</span></div>
           <div class="hockey-quality-cell"><b>${flashPeriods}/${matches.length}</b><span>Flashscore zápasy s rozpoznanou tretinou</span></div>
           <div class="hockey-quality-cell"><b>${flashClocks}/${matches.length}</b><span>Flashscore zápasy s dostupným časom</span></div>
-        </div><div class="hockey-quality-note">Flashscore archív: ${archiveMatches.length} záznamov · LIVE zápasy s kurzami: ${matches.filter(m=>m.odds?.markets?.length).length}. Tieto počty merajú dostupnosť dát, nie presnosť predikcie. Kurzy sa zobrazia iba pre dostupné 60-minútové trhy. Všetky hokejové LIVE aj PREMATCH dáta pochádzajú výhradne z Flashscore.</div>`;
+        </div><div class="hockey-quality-note">Flashscore archív: ${archiveMatches.length} záznamov Všetky hokejové LIVE aj PREMATCH dáta pochádzajú výhradne z Flashscore.</div>`;
       }
       renderArchive();
     } catch (error) {
