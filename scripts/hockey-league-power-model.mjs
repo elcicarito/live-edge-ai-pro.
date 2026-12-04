@@ -27,7 +27,7 @@ const archive = (Array.isArray(archiveData) ? archiveData : archiveData.matches 
   num(m.regulation_away_goals) !== null
 );
 const competitions = standingsData.competitions || [];
-const previousPredictions = previousData.predictions || [];
+const previousPredictions = previousData.forecasts || previousData.predictions || [];
 const oldLedger = previousData.ledger || [];
 
 function findTeam(rows, team) {
@@ -114,13 +114,13 @@ function makeForecast(fixture) {
     data_ready:hGP>=MIN_TEAM_GAMES && aGP>=MIN_TEAM_GAMES, markets
   };
 }
-const forecasts=[];
+const forecasts=previousPredictions.slice();
 for(const fixture of upcoming){
   const model=makeForecast(fixture);
   if(!model) continue;
-  const existing=previousPredictions.find(p=>String(p.fixture_id)===String(fixture.source_match_id||fixture.id));
+  const existing=forecasts.find(p=>String(p.fixture_id)===String(fixture.source_match_id||fixture.id));
   // Once saved, keep the exact pre-match estimate and odds snapshot immutable.
-  forecasts.push(existing || {
+  if(existing) continue;\n  forecasts.push({
     fixture_id:String(fixture.source_match_id||fixture.id), fixture_name:fixture.name,
     league_slug:fixture.league_slug, league_name:fixture.league_name,
     kickoff:fixture.date, source:"Flashscore", created_at:new Date().toISOString(),
