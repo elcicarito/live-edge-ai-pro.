@@ -26,7 +26,7 @@
   const DATA_URL="https://raw.githubusercontent.com/elcicarito/live-edge-ai-pro./hockey-data-v2/data/hockey-flashscore-predictions.json";
   const status=panel.querySelector("#hockey-prematch-status"),metrics=panel.querySelector("#hockey-prematch-metrics"),backtest=panel.querySelector("#hockey-prematch-backtest"),leagueBacktest=panel.querySelector("#hockey-prematch-league-backtest"),wf7Panel=panel.querySelector("#hockey-prematch-wf7"),wf8Panel=panel.querySelector("#hockey-prematch-wf8"),ledger=panel.querySelector("#hockey-prematch-ledger"),refresh=panel.querySelector("#hockey-prematch-refresh"),league=panel.querySelector("#hockey-pm-league"),line=panel.querySelector("#hockey-pm-line"),search=panel.querySelector("#hockey-pm-search"),count=panel.querySelector("#hockey-pm-count");
   const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-  const num=(v,d=2)=>Number.isFinite(Number(v))?Number(v).toFixed(d):"—";
+  const num=(v,d=2)=>v===null||v===undefined||v===""?"—":Number.isFinite(Number(v))?Number(v).toFixed(d):"—";
   let predictions=[],upcoming=[],leaguePowerData=null,viewMode="upcoming";
   const modeButtons=[...panel.querySelectorAll("#hockey-pm-mode button")];
   modeButtons.forEach(button=>button.addEventListener("click",()=>{viewMode=button.dataset.mode;modeButtons.forEach(b=>b.classList.toggle("active",b===button));renderRows();}));
