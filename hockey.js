@@ -20,6 +20,51 @@
   prematchStyle.textContent = `#hockey-view .hockey-live-prematch{margin:9px 0;padding:10px;border:1px solid #31516a;border-radius:10px;background:linear-gradient(135deg,#102b36,#102033)}#hockey-view .hockey-live-prematch-head{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;color:#7dd3fc;font-size:10px;margin-bottom:8px}#hockey-view .hockey-live-prematch-head span{color:#9fb4c9;font-size:9px}#hockey-view .hockey-live-prematch-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}#hockey-view .hockey-live-prematch-grid>div{min-width:0;padding:7px;background:#142b40;border-radius:7px}#hockey-view .hockey-live-prematch-grid small{display:block;color:#9eb2c7;font-size:9px}#hockey-view .hockey-live-prematch-grid strong{display:block;margin-top:4px;color:#67e8b5;font-size:13px;overflow-wrap:anywhere}#hockey-view .hockey-live-prematch-note{display:block;margin-top:8px;color:#9eb2c7;font-size:9px;line-height:1.4}@media(max-width:420px){#hockey-view .hockey-live-prematch-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}`;
   document.head.appendChild(prematchStyle);
 
+  // HOKEJ UI v2 – obdĺžnikové zápasové karty a kompaktné štvorcové metriky.
+  const hockeyVisualStyle = document.createElement("style");
+  hockeyVisualStyle.textContent = `
+    #hockey-view .hockey-panel{border-radius:20px;background:linear-gradient(145deg,#132943 0%,#0b1728 100%);border-color:#294765;box-shadow:0 12px 28px rgba(0,0,0,.2)}
+    #hockey-view .hockey-section-heading{margin-bottom:12px}
+    #hockey-view .hockey-section-heading>div>span{font-size:9px;letter-spacing:1.35px;font-weight:900;color:#62c9ee}
+    #hockey-view .hockey-section-heading h3{font-size:18px;letter-spacing:.1px}
+    #hockey-view .hockey-section-icon{width:38px;height:38px;border-radius:13px;background:linear-gradient(145deg,#173e5b,#15314a);border:1px solid #2d5a78}
+    #hockey-view .hockey-match{position:relative;overflow:hidden;display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,.9fr);column-gap:14px;row-gap:8px;padding:14px 15px;margin:10px 0;border-radius:16px;border:1px solid #2a4968;border-left:3px solid #42c6e8;background:linear-gradient(115deg,#142c47 0%,#101f34 58%,#0d192a 100%);box-shadow:0 7px 18px rgba(0,0,0,.16)}
+    #hockey-view .hockey-match-head{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;margin:0 0 2px;color:#75dff3;font-size:10px}
+    #hockey-view .hockey-match-head>span{padding:5px 8px;border:1px solid #31516d;border-radius:20px;background:#10253a;color:#c1d8ed;font-size:9px}
+    #hockey-view .hockey-score-row{grid-column:1;grid-row:2;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;padding:10px 11px;border:1px solid rgba(112,164,205,.16);border-radius:12px;background:rgba(4,14,27,.36);font-size:13px;line-height:1.3}
+    #hockey-view .hockey-team-lines{display:grid;gap:9px;min-width:0}
+    #hockey-view .hockey-team-lines>div{display:flex;align-items:center;gap:8px;min-width:0}
+    #hockey-view .hockey-team-lines span{flex:0 0 43px;color:#779bb9;font-size:8px;font-weight:900;letter-spacing:.6px}
+    #hockey-view .hockey-team-lines b{overflow-wrap:anywhere;color:#eaf4ff;font-size:12px}
+    #hockey-view .hockey-score-row>strong{display:grid;gap:7px;min-width:32px;text-align:center;color:#fff;font-size:21px;line-height:1.15;font-variant-numeric:tabular-nums}
+    #hockey-view .hockey-periods{grid-column:2;grid-row:2;align-self:stretch;justify-content:center;margin:0;padding:10px;border:1px solid rgba(112,164,205,.13);border-radius:12px;background:rgba(4,14,27,.26);font-size:9px;line-height:1.55}
+    #hockey-view .hockey-live-prematch{grid-column:1/-1;margin:0;padding:10px 11px;border-radius:12px;border:1px solid #28566a;background:linear-gradient(110deg,#0d2b3a,#10243a)}
+    #hockey-view .hockey-live-prematch-head{margin-bottom:8px;color:#79ddf1;font-size:10px}
+    #hockey-view .hockey-live-prematch-grid>div{padding:8px;border:1px solid rgba(111,190,218,.12);border-radius:9px;background:rgba(4,15,28,.38)}
+    #hockey-view .hockey-live-prematch-grid strong{font-size:15px;color:#54e2b0}
+    #hockey-view .hockey-match>details{grid-column:1/-1;margin:0;padding-top:7px}
+    #hockey-view .hockey-stats-grid>div{padding:8px;border:1px solid rgba(112,164,205,.12);border-radius:10px;background:rgba(4,14,27,.24)}
+    #hockey-view .hockey-quality-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+    #hockey-view .hockey-quality-cell{aspect-ratio:1.12;display:flex;flex-direction:column;justify-content:center;padding:12px;border-radius:14px;background:linear-gradient(145deg,#17334e,#102238);border-color:#2b4a67}
+    #hockey-view .hockey-quality-cell b{font-size:clamp(18px,3vw,24px);color:#65d9ee}
+    #hockey-view .hockey-quality-cell span{font-size:9px}
+    #hockey-view .hockey-meta{border-radius:11px;background:#0b1a2b;border-color:#263e57}
+    @media(max-width:560px){
+      #hockey-view .hockey-match{grid-template-columns:minmax(0,1fr);padding:11px;gap:7px}
+      #hockey-view .hockey-match-head{grid-column:1}
+      #hockey-view .hockey-score-row{grid-column:1;grid-row:auto}
+      #hockey-view .hockey-periods{grid-column:1;grid-row:auto;display:grid;grid-template-columns:1fr 1fr;gap:6px}
+      #hockey-view .hockey-live-prematch{grid-column:1}
+      #hockey-view .hockey-match>details{grid-column:1}
+      #hockey-view .hockey-quality-grid{gap:6px}
+      #hockey-view .hockey-quality-cell{aspect-ratio:1/1;padding:8px 6px}
+      #hockey-view .hockey-quality-cell b{font-size:19px}
+      #hockey-view .hockey-quality-cell span{font-size:8px}
+    }
+    @media(max-width:360px){#hockey-view .hockey-team-lines b{font-size:11px}#hockey-view .hockey-periods{grid-template-columns:1fr}}
+  `;
+  document.head.appendChild(hockeyVisualStyle);
+
   let prematchData = null;
   const PREMATCH_URL = "https://raw.githubusercontent.com/elcicarito/live-edge-ai-pro./hockey-data-v2/data/hockey-flashscore-predictions.json";
   const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
@@ -76,7 +121,7 @@
     };
     return `<article class="hockey-match">
       <div class="hockey-match-head"><b>🏒 ${esc(match.league_name || match.league_slug)} <small>${esc(match.source || "Flashscore")}</small></b><span>${esc(state)}${period} ${esc(match.clock || "")}</span></div>
-      <div class="hockey-score-row"><div>${esc(match.home?.name)}<br>${esc(match.away?.name)}</div><strong>${esc(score(match.home?.score))}<br>${esc(score(match.away?.score))}</strong></div>
+      <div class="hockey-score-row"><div class="hockey-team-lines"><div><span>DOMÁCI</span><b>${esc(match.home?.name)}</b></div><div><span>HOSTIA</span><b>${esc(match.away?.name)}</b></div></div><strong><span>${esc(score(match.home?.score))}</span><span>${esc(score(match.away?.score))}</span></strong></div>
       <div class="hockey-periods"><span>Po tretinách – domáci: ${esc((match.periods?.home || []).join(" · ") || "–")}</span><span>Hostia: ${esc((match.periods?.away || []).join(" · ") || "–")}</span></div>
       ${archived ? "" : livePrematch(match)}
       <details><summary>Štatistiky zápasu</summary><div class="hockey-stats-grid"><div><b>Domáci</b><br>${stats("home")}</div><div><b>Hostia</b><br>${stats("away")}</div></div></details>
@@ -131,7 +176,7 @@
   load();
   setInterval(load, 60000);
   const prematchScript = document.createElement("script");
-  prematchScript.src = "./hockey-prematch.js?v=9";
+  prematchScript.src = "./hockey-prematch.js?v=10";
   prematchScript.async = true;
   document.head.appendChild(prematchScript);
 })();
