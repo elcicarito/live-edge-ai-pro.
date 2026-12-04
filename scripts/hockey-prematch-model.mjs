@@ -607,18 +607,19 @@ for (const row of publishedPredictions) {
 }
 const wf8Ledger = [...wf8LedgerByFixture.values()].map(row => {
   const finalMatch = archiveRows.find(match => String(match.source_match_id || match.id || "") === String(row.fixture_id));
-  const markets = (row.wf8_shadow?.markets || []).map(market => {
+  const sourceMarkets = row.wf8_shadow?.markets || row.markets || [];
+  const markets = sourceMarkets.map(market => {
     if (!finalMatch) return { ...market, result: "OPEN", profit_units: 0 };
     const hit = finalMatch.total > market.line;
     return { ...market, result: hit ? "HIT" : "MISS", profit_units: market.wf8_candidate ? (hit ? round(market.wf8_min_odds - 1) : -1) : 0 };
   });
   return { fixture_id: String(row.fixture_id), fixture_name: row.fixture_name, league_slug: row.league_slug,
     league_name: row.league_name, kickoff: row.kickoff, status: finalMatch ? "settled" : (row.status || "open"),
-    standings_captured_at: row.wf8_shadow?.standings_captured_at || null,
-    expected_home_goals: row.wf8_shadow?.expected_home_goals ?? null,
-    expected_away_goals: row.wf8_shadow?.expected_away_goals ?? null,
-    expected_total_goals: row.wf8_shadow?.expected_total_goals ?? null,
-    regulation_total_goals: finalMatch?.total ?? null, markets };
+    standings_captured_at: row.wf8_shadow?.standings_captured_at || row.standings_captured_at || null,
+    expected_home_goals: row.wf8_shadow?.expected_home_goals ?? row.expected_home_goals ?? null,
+    expected_away_goals: row.wf8_shadow?.expected_away_goals ?? row.expected_away_goals ?? null,
+    expected_total_goals: row.wf8_shadow?.expected_total_goals ?? row.expected_total_goals ?? null,
+    regulation_total_goals: finalMatch?.total ?? row.regulation_total_goals ?? null, markets };
 }).slice(-MAX_PREDICTIONS);
 const wf8ProspectiveBacktest = LINES.map(line => {
   const bets = wf8Ledger.flatMap(row => row.markets.filter(market => market.line === line && market.wf8_candidate && ["HIT", "MISS"].includes(market.result)));
