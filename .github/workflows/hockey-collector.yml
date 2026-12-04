@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "scripts/hockey-prematch-model.mjs"
+      - "scripts/hockey-league-power-model.mjs"
       - "scripts/hockey-flashscore-collector.mjs"
       - ".github/workflows/hockey-collector.yml"
   workflow_dispatch:
@@ -65,6 +66,7 @@ jobs:
         run: |
           node --check scripts/hockey-flashscore-collector.mjs
           node --check scripts/hockey-prematch-model.mjs
+          node --check scripts/hockey-league-power-model.mjs
           node --check hockey.js
           node --check hockey-prematch.js
 
@@ -78,6 +80,9 @@ jobs:
 
       - name: Train and update Flashscore hockey pre-match predictions
         run: node scripts/hockey-prematch-model.mjs
+
+      - name: Build league standings power forecasts and 60-minute ROI ledger
+        run: node scripts/hockey-league-power-model.mjs
 
       - name: Stop Flashscore API
         if: always()
