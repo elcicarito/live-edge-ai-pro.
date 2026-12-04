@@ -58,41 +58,12 @@ for (const payload of upcomingResults.filter(Boolean)) {
     upcomingMap.set(sourceId, fixture);
   }
 }
-// Capture current Flashscore bookmaker markets for the nearest fixtures only.
-// Keep the request budget bounded; prices are timestamped and never backfilled.
-const upcomingOddsTargets = [...upcomingMap.values()]
-  .filter(fixture => Date.parse(fixture.date) <= Date.now() + 24 * 60 * 60 * 1000)
-  .sort((a,b) => Date.parse(a.date) - Date.parse(b.date))
-  .slice(0, 40);
-const upcomingOddsResults = await Promise.all(upcomingOddsTargets.map(async fixture => {
-  try {
-    const payload = await get("/matches/odds", { match: fixture.source_match_id, geo: "SK" });
-    return [fixture.source_match_id, { source: "Flashscore", geo: "SK", captured_at: now,
-      bookmaker_count: payload.bookmaker_count || 0, market_count: payload.market_count || 0,
-      markets: Array.isArray(payload.markets) ? payload.markets : [] }];
-  } catch (error) {
-    console.log("HOCKEY FLASHSCORE UPCOMING ODDS:", fixture.source_match_id, error.message);
-    return [fixture.source_match_id, null];
-  }
-}));
-const upcomingOddsById = new Map(upcomingOddsResults);
-for (const fixture of upcomingMap.values()) fixture.odds = upcomingOddsById.get(fixture.source_match_id) || null;
-
 const details = await Promise.all(liveRows.map(async row => {
   const sourceId = String(row.id || "");
   if (!sourceId) return null;
   let detail = {}, statData = {};
   try { detail = await get("/matches/details", { match: sourceId }); } catch (error) { console.log("HOCKEY FLASHSCORE DETAILS:", sourceId, error.message); }
   try { statData = await get("/matches/statistics", { match: sourceId }); } catch (error) { console.log("HOCKEY FLASHSCORE STATS:", sourceId, error.message); }
-  let oddsData = null;
-  try {
-    if ((detail.available_tabs || []).includes("odds")) {
-      const payload = await get("/matches/odds", { match: sourceId, geo: "SK" });
-      oddsData = { source: "Flashscore", geo: "SK", captured_at: now,
-        bookmaker_count: payload.bookmaker_count || 0, market_count: payload.market_count || 0,
-        markets: Array.isArray(payload.markets) ? payload.markets : [] };
-    }
-  } catch (error) { console.log("HOCKEY FLASHSCORE LIVE ODDS:", sourceId, error.message); }
   const homeName = safeName(detail.home || row.home), awayName = safeName(detail.away || row.away);
   if (!homeName || !awayName) return null;
   const home = { id: detail.home?.id || row.home?.id || "", name: homeName, score: num(row.home_score ?? detail.home_score) };
@@ -166,7 +137,7 @@ const details = await Promise.all(liveRows.map(async row => {
     name: `${homeName} – ${awayName}`, date: row.start_time || detail.start_time || null,
     status: "live", status_text: stage, period, period_source: periodSource, clock,
     status_diagnostics: statusDiagnostics,
-    home, away, odds: oddsData, periods: { home: periodScores.map(p => p.home), away: periodScores.map(p => p.away) },
+    home, away, periods: { home: periodScores.map(p => p.home), away: periodScores.map(p => p.away) },
     period_scores: periodScores, stats, stats_by_period: statsByPeriod,
     available_tabs: detail.available_tabs || [], has_statistics: Boolean(detail.has_statistics || statsByPeriod.some(p => p.statistics.length)),
     collected_at: now
