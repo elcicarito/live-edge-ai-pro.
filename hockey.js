@@ -65,36 +65,21 @@
   `;
   document.head.appendChild(hockeyVisualStyle);
 
-  let prematchData = null;
   let leaguePowerData = null;
-  const PREMATCH_URL = "https://raw.githubusercontent.com/elcicarito/live-edge-ai-pro./hockey-data-v2/data/hockey-flashscore-predictions.json";
   const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
   const score = value => value === null || value === undefined ? "–" : value;
+  const teamKey = value => String(value || "").normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "");
   const livePrematch = match => {
     const slug = String(match.league_slug || "");
-    const leagueStat = (prematchData?.league_backtest || []).find(x => x.league_slug === slug && Number(x.line) === 5.5);
-    const norm = value => teamKey(value);
-    const home = norm(match.home?.name), away = norm(match.away?.name);
-    const candidates = prematchData?.predictions || [];
-    const prediction = candidates.find(p => {
-      if (p.league_slug !== slug) return false;
-      const pHome = p.home || String(p.fixture_name || "").split(/\s+[–—-]\s+/)[0];
-      const pAway = p.away || String(p.fixture_name || "").split(/\s+[–—-]\s+/)[1];
-      return norm(pHome) === home && norm(pAway) === away;
-    });
-    const market = prediction?.markets?.find(x => Number(x.line) === 5.5);
-    const powerForecast=(leaguePowerData?.forecasts||[]).find(p=>p.league_slug===slug&&(String(p.fixture_id)===String(match.source_match_id||"")||(norm(p.home||"")===home&&norm(p.away||"")===away)));
-    const powerMarket=powerForecast?.markets?.find(x=>x.side==="OVER"&&Number(x.line)===5.5);
-    const powerCard=powerForecast?`<div class="hockey-live-prematch" style="border-color:#47765f"><div class="hockey-live-prematch-head"><b>🏒 LEAGUE POWER AI · PREMATCH</b><span>UZAMKNUTÉ PRED ZÁPASOM</span></div><div class="hockey-live-prematch-grid"><div><small>Favorit 60 min.</small><strong>${esc(powerForecast.regulation_1x2?.favorite||"—")}</strong></div><div><small>Odhad gólov</small><strong>${Number(powerForecast.expected_home_goals||0).toFixed(2)} : ${Number(powerForecast.expected_away_goals||0).toFixed(2)}</strong></div><div><small>OVER 5.5</small><strong>${powerMarket?Number(powerMarket.probability_pct).toFixed(1)+"%":"—"}</strong></div><div><small>Fair / min. OVER</small><strong>${powerMarket?Number(powerMarket.fair_odds).toFixed(2)+" / "+Number(powerMarket.min_odds).toFixed(2):"—"}</strong></div></div><small class="hockey-live-prematch-note">1X2 fair/min/kurz: domáci ${Number(powerForecast.regulation_1x2?.home_fair_odds||0).toFixed(2)}/${Number(powerForecast.regulation_1x2?.home_min_odds||0).toFixed(2)}/${powerForecast.regulation_1x2?.home_observed_odds??"—"} · hostia ${Number(powerForecast.regulation_1x2?.away_fair_odds||0).toFixed(2)}/${Number(powerForecast.regulation_1x2?.away_min_odds||0).toFixed(2)}/${powerForecast.regulation_1x2?.away_observed_odds??"—"} · 60 minút bez predĺženia · kurz OVER 5.5: ${powerMarket?.observed_odds??"—"}</small></div>`:"";
-
-    const history = leagueStat && Number(leagueStat.bets) > 0
-      ? `${Number(leagueStat.hit_rate_pct).toFixed(1)}% (${leagueStat.hits}/${leagueStat.bets})`
-      : "Nedostatok dát v tejto lige";
-    if (!market) return `${powerCard}<div class="hockey-live-prematch"><div class="hockey-live-prematch-head"><b>🎯 PREMATCH OVER 5.5</b><span>BEZ ULOŽENEJ PREDIKCIE</span></div><div class="hockey-live-prematch-grid"><div><small>Odhad</small><strong>—</strong></div><div><small>Férový kurz</small><strong>—</strong></div><div><small>Min. kurz</small><strong>—</strong></div><div><small>Úspešnosť ligy</small><strong>${esc(history)}</strong></div></div><small class="hockey-live-prematch-note">Odhad sa nezamieňa s inou ligou ani sa nedopočítava z LIVE skóre.</small></div>`;
-    const pct = Number(market.probability_pct);
-    const fair = Number(market.fair_odds);
-    const min = Number(market.min_odds);
-    return `${powerCard}<div class="hockey-live-prematch"><div class="hockey-live-prematch-head"><b>🎯 PREMATCH OVER 5.5</b><span>UZAMKNUTÝ PREMATCH ODHAD</span></div><div class="hockey-live-prematch-grid"><div><small>Pravdepodobnosť</small><strong>${Number.isFinite(pct) ? pct.toFixed(1)+"%" : "—"}</strong></div><div><small>Férový kurz</small><strong>${Number.isFinite(fair) ? fair.toFixed(2) : "—"}</strong></div><div><small>Min. kurz</small><strong>${Number.isFinite(min) ? min.toFixed(2) : "—"}</strong></div><div><small>Úspešnosť ligy</small><strong>${esc(history)}</strong></div></div><small class="hockey-live-prematch-note">Historická úspešnosť: iba ${esc(match.league_name || slug)} · ${leagueStat?.bets || 0} vyhodnotených tipov · odhad bez LIVE vstupov.</small></div>`;
+    const home = teamKey(match.home?.name), away = teamKey(match.away?.name);
+    const forecast = (leaguePowerData?.forecasts || []).find(p =>
+      p.league_slug === slug &&
+      (String(p.fixture_id) === String(match.source_match_id || "") ||
+       (teamKey(p.home || "") === home && teamKey(p.away || "") === away))
+    );
+    if (!forecast) return "";
+    const over = (forecast.markets || []).find(x => x.side === "OVER" && Number(x.line) === 5.5);
+    return `<div class="hockey-live-prematch" style="border-color:#47765f"><div class="hockey-live-prematch-head"><b>🏒 LEAGUE POWER AI · PREMATCH</b><span>UZAMKNUTÉ PRED ZÁPASOM</span></div><div class="hockey-live-prematch-grid"><div><small>Favorit 60 min.</small><strong>${esc(forecast.regulation_1x2?.favorite || "—")}</strong></div><div><small>Odhad gólov</small><strong>${Number(forecast.expected_home_goals || 0).toFixed(2)} : ${Number(forecast.expected_away_goals || 0).toFixed(2)}</strong></div><div><small>OVER 5.5</small><strong>${over ? Number(over.probability_pct).toFixed(1)+"%" : "—"}</strong></div><div><small>Fair / min. OVER</small><strong>${over ? Number(over.fair_odds).toFixed(2)+" / "+Number(over.min_odds).toFixed(2) : "—"}</strong></div></div><small class="hockey-live-prematch-note">1X2 fair/min/kurz: domáci ${forecast.regulation_1x2?.home_fair_odds ?? "—"}/${forecast.regulation_1x2?.home_min_odds ?? "—"}/${forecast.regulation_1x2?.home_observed_odds ?? "—"} · hostia ${forecast.regulation_1x2?.away_fair_odds ?? "—"}/${forecast.regulation_1x2?.away_min_odds ?? "—"}/${forecast.regulation_1x2?.away_observed_odds ?? "—"} · 60 minút bez predĺženia · kurz OVER 5.5: ${over?.observed_odds ?? "—"}</small></div>`;
   };
   const dateText = value => value ? new Date(value).toLocaleString("sk-SK") : "Dátum neznámy";
   const teamKey = value => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "");
@@ -146,15 +131,13 @@
   applyFilter.addEventListener("click", renderArchive);
   async function load() {
     try {
-      const [flashCurrentResponse, flashArchiveResponse, prematchResponse] = await Promise.all([
+      const [flashCurrentResponse, flashArchiveResponse] = await Promise.all([
         fetch(FLASH_CURRENT_URL + "?t=" + Date.now(), { cache:"no-store" }),
-        fetch(FLASH_ARCHIVE_URL + "?t=" + Date.now(), { cache:"no-store" }),
-        fetch(PREMATCH_URL + "?t=" + Date.now(), { cache:"no-store" }).catch(() => null)
+        fetch(FLASH_ARCHIVE_URL + "?t=" + Date.now(), { cache:"no-store" })
       ]);
       if (!flashCurrentResponse.ok) throw new Error("Flashscore LIVE hokejové dáta ešte nie sú publikované.");
       const flashCurrent = await flashCurrentResponse.json();
       const flashArchive = flashArchiveResponse?.ok ? await flashArchiveResponse.json() : { matches:[] };
-      prematchData = prematchResponse?.ok ? await prematchResponse.json() : null;
       const powerResponse = await fetch("https://raw.githubusercontent.com/elcicarito/live-edge-ai-pro./hockey-data-v2/data/hockey-league-power.json?t="+Date.now(),{cache:"no-store"}).catch(()=>null);
       leaguePowerData = powerResponse?.ok ? await powerResponse.json() : null;
       archiveMatches = Array.isArray(flashArchive) ? flashArchive : (flashArchive.matches || []);
