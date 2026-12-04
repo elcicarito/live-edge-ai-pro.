@@ -229,6 +229,12 @@ const standingsResults = await Promise.all(staleTargets.map(async target => {
     const key = `${target.league_slug}::${target.tournament_link}`;
     const saved = standingsByLeague.get(key);
     if (saved) standingsByLeague.set(key, { ...saved, last_attempt_at: now, last_error: error.message });
+    else standingsByLeague.set(key, {
+      league_slug: target.league_slug, league_name: target.league_name,
+      tournament_link: target.tournament_link, captured_at: null,
+      last_attempt_at: now, last_error: error.message,
+      count: 0, standings: []
+    });
     console.log("HOCKEY FLASHSCORE STANDINGS:", target.league_slug, error.message);
     return { target, ok: false, count: 0 };
   }
