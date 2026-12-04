@@ -165,7 +165,24 @@ for(const fixture of upcoming){
   if(!model) continue;
   const existing=forecasts.find(p=>String(p.fixture_id)===String(fixture.source_match_id||fixture.id));
   // Once saved, keep the exact pre-match estimate and odds snapshot immutable.
-  if(existing) continue;
+  if(existing) {
+    const refreshedMarkets=(existing.markets||[]).map(oldMarket=>{
+      const fresh=model.markets.find(x=>x.market===oldMarket.market);
+      if(!fresh || fresh.observed_odds===null || fresh.observed_odds===undefined) return oldMarket;
+      return {...oldMarket,observed_odds:fresh.observed_odds,observed_bookmaker:fresh.observed_bookmaker,
+        observed_odds_scope:fresh.observed_odds_scope,observed_odds_captured_at:fresh.observed_odds_captured_at,
+        ev_pct:fresh.ev_pct,actual_odds_candidate:fresh.actual_odds_candidate,odds_status:fresh.odds_status};
+    });
+    const index=forecasts.indexOf(existing);
+    forecasts[index]={...existing,markets:refreshedMarkets,
+      regulation_1x2:{...existing.regulation_1x2,
+        home_observed_odds:model.regulation_1x2.home_observed_odds??existing.regulation_1x2?.home_observed_odds??null,
+        draw_observed_odds:model.regulation_1x2.draw_observed_odds??existing.regulation_1x2?.draw_observed_odds??null,
+        away_observed_odds:model.regulation_1x2.away_observed_odds??existing.regulation_1x2?.away_observed_odds??null,
+        bookmaker:model.regulation_1x2.bookmaker??existing.regulation_1x2?.bookmaker??null},
+      odds_last_updated_at:fixture.odds?.captured_at||existing.odds_last_updated_at||null};
+    continue;
+  }
   forecasts.push({
     fixture_id:String(fixture.source_match_id||fixture.id), fixture_name:fixture.name,
     league_slug:fixture.league_slug, league_name:fixture.league_name,
