@@ -93,17 +93,26 @@
     const favoritePct = favoriteIsHome ? (reversed ? x.away_win_pct : x.home_win_pct) : favoriteIsAway ? (reversed ? x.home_win_pct : x.away_win_pct) : null;
     const favoriteFair = favoriteIsHome ? (reversed ? x.away_fair_odds : x.home_fair_odds) : favoriteIsAway ? (reversed ? x.home_fair_odds : x.away_fair_odds) : null;
     const favoriteMin = favoriteIsHome ? (reversed ? x.away_min_odds : x.home_min_odds) : favoriteIsAway ? (reversed ? x.home_min_odds : x.away_min_odds) : null;
-    const over = (forecast.markets || []).find(v => v.side === "OVER" && Number(v.line) === 5.5);
-    const under = (forecast.markets || []).find(v => v.side === "UNDER" && Number(v.line) === 5.5);
+    const market = (side, line) => (forecast.markets || []).find(v => String(v.side || "").toUpperCase() === side && Number(v.line) === line);
+    const over = market("OVER", 5.5);
+    const under = market("UNDER", 5.5);
+    const over65 = market("OVER", 6.5);
+    const under65 = market("UNDER", 6.5);
     const fmt = v => Number.isFinite(Number(v)) ? Number(v).toFixed(2) : "—";
+    const marketValue = v => v ? fmt(v.probability_pct)+"%" : "—";
+    const marketOdds = v => v ? fmt(v.fair_odds)+" / "+fmt(v.min_odds) : "—";
     return `<div class="hockey-live-prematch" style="border-color:#47765f"><div class="hockey-live-prematch-head"><b>🏒 LEAGUE POWER AI · PREMATCH</b><span>UZAMKNUTÉ PRED ZÁPASOM</span></div><div class="hockey-live-prematch-grid">
       <div><small>FAVORIT ZÁPASU · 60 MIN.</small><strong>${esc(favoriteName)}</strong></div>
       <div><small>PRAVDEPODOBNOSŤ VÝHRY FAVORITA</small><strong>${favoritePct == null ? "—" : fmt(favoritePct)+"%"}</strong></div>
       <div><small>KURZ FAVORITA · FÉROVÝ / MINIMÁLNY</small><strong>${fmt(favoriteFair)} / ${fmt(favoriteMin)}</strong></div>
-      <div><small>OVER 5.5 · PRAVDEPODOBNOSŤ</small><strong>${over ? fmt(over.probability_pct)+"%" : "—"}</strong></div>
-      <div><small>FÉROVÝ / MIN. KURZ OVER 5.5</small><strong>${over ? fmt(over.fair_odds)+" / "+fmt(over.min_odds) : "—"}</strong></div>
-      <div><small>UNDER 5.5 · PRAVDEPODOBNOSŤ</small><strong>${under ? fmt(under.probability_pct)+"%" : "—"}</strong></div>
-      <div><small>FÉROVÝ / MIN. KURZ UNDER 5.5</small><strong>${under ? fmt(under.fair_odds)+" / "+fmt(under.min_odds) : "—"}</strong></div>
+      <div><small>OVER 5.5 · PRAVDEPODOBNOSŤ</small><strong>${marketValue(over)}</strong></div>
+      <div><small>FÉROVÝ / MIN. KURZ OVER 5.5</small><strong>${marketOdds(over)}</strong></div>
+      <div><small>UNDER 5.5 · PRAVDEPODOBNOSŤ</small><strong>${marketValue(under)}</strong></div>
+      <div><small>FÉROVÝ / MIN. KURZ UNDER 5.5</small><strong>${marketOdds(under)}</strong></div>
+      <div><small>OVER 6.5 · PRAVDEPODOBNOSŤ</small><strong>${marketValue(over65)}</strong></div>
+      <div><small>FÉROVÝ / MIN. KURZ OVER 6.5</small><strong>${marketOdds(over65)}</strong></div>
+      <div><small>UNDER 6.5 · PRAVDEPODOBNOSŤ</small><strong>${marketValue(under65)}</strong></div>
+      <div><small>FÉROVÝ / MIN. KURZ UNDER 6.5</small><strong>${marketOdds(under65)}</strong></div>
       <div><small>OČAKÁVANÉ GÓLY</small><strong>${fmt(reversed ? forecast.expected_away_goals : forecast.expected_home_goals)} : ${fmt(reversed ? forecast.expected_home_goals : forecast.expected_away_goals)} · spolu ${fmt(forecast.expected_total_goals)}</strong></div>
     </div><small class="hockey-live-prematch-note">Uzamknutý predzápasový odhad z tabuľky tejto ligy · počas LIVE sa nemení · regulárnych 60 minút, bez predĺženia a nájazdov.</small></div>`;
   };
